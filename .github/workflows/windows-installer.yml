@@ -20,8 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22.18.0'
       # The native modules only exist for Windows and macOS, so their install steps are skipped.
@@ -39,8 +39,8 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22.18.0'
           cache: yarn
@@ -58,7 +58,7 @@ jobs:
         env:
           # There is no code signing certificate yet, so Windows warns about an unknown publisher.
           SLOBS_NO_SIGN: 'true'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: VortexDQStudio-installer
           path: dist/*.exe
@@ -70,8 +70,8 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: VortexDQStudio-installer
           path: installer
@@ -80,7 +80,7 @@ jobs:
         run: |
           $installer = (Get-ChildItem installer\*.exe | Select-Object -First 1).FullName
           .\scripts\ci\test-installer.ps1 -Installer $installer -OutputDirectory result
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: startup-test
