@@ -32,9 +32,10 @@ export default function RecentEvents(p: { isOverlay?: boolean }) {
 }
 
 function Toolbar() {
-  const { RecentEventsService, UserService } = Services;
+  const { RecentEventsService, StreamAlertsService, UserService } = Services;
 
   const {
+    hasCloud,
     muted,
     enableChatNotifs,
     queuePaused,
@@ -42,6 +43,7 @@ function Toolbar() {
     safeModeEnabled,
     spinWheelExists,
   } = useVuex(() => ({
+    hasCloud: UserService.hasCloud,
     muted: RecentEventsService.state.muted,
     enableChatNotifs: RecentEventsService.state.enableChatNotifs,
     queuePaused: RecentEventsService.state.queuePaused,
@@ -63,7 +65,7 @@ function Toolbar() {
           />
         </Tooltip>
       )}
-      {UserService.views.isTwitchAuthed && (
+      {hasCloud && UserService.views.isTwitchAuthed && (
         <Tooltip title={$t('Safe Mode')} placement="bottomRight">
           <i
             className={cx('fa fa-shield-alt action-icon', {
@@ -73,10 +75,17 @@ function Toolbar() {
           />
         </Tooltip>
       )}
-      <Tooltip title={$t('Popout Event Filtering Options')} placement="bottomRight">
+      <Tooltip
+        title={hasCloud ? $t('Popout Event Filtering Options') : $t('Alerts and Chat')}
+        placement="bottomRight"
+      >
         <i
           className="icon-filter action-icon"
-          onClick={() => RecentEventsService.actions.showFilterMenu()}
+          onClick={() =>
+            hasCloud
+              ? RecentEventsService.actions.showFilterMenu()
+              : StreamAlertsService.actions.showWindow()
+          }
         />
       </Tooltip>
       {mediaShareEnabled && (
@@ -99,33 +108,37 @@ function Toolbar() {
           onClick={() => RecentEventsService.actions.skipAlert()}
         />
       </Tooltip>
-      <Tooltip
-        title={
-          enableChatNotifs
-            ? $t('Disable Chat Box Notifications')
-            : $t('Enable Chat Box Notifications')
-        }
-        placement="bottomRight"
-      >
-        <i
-          className={cx('action-icon', {
-            'icon-notifications': enableChatNotifs,
-            'icon-notifications-off': !enableChatNotifs,
-          })}
-          onClick={() => RecentEventsService.actions.toggleMuteChatNotifs()}
-        />
-      </Tooltip>
-      <Tooltip title={$t('Mute Event Sounds')} placement="bottomRight">
-        <i
-          className={cx('action-icon', {
-            [styles.red]: muted,
-            fa: !muted,
-            'fa-volume-up': !muted,
-            'icon-mute': muted,
-          })}
-          onClick={() => RecentEventsService.actions.toggleMuteEvents()}
-        />
-      </Tooltip>
+      {hasCloud && (
+        <>
+          <Tooltip
+            title={
+              enableChatNotifs
+                ? $t('Disable Chat Box Notifications')
+                : $t('Enable Chat Box Notifications')
+            }
+            placement="bottomRight"
+          >
+            <i
+              className={cx('action-icon', {
+                'icon-notifications': enableChatNotifs,
+                'icon-notifications-off': !enableChatNotifs,
+              })}
+              onClick={() => RecentEventsService.actions.toggleMuteChatNotifs()}
+            />
+          </Tooltip>
+          <Tooltip title={$t('Mute Event Sounds')} placement="bottomRight">
+            <i
+              className={cx('action-icon', {
+                [styles.red]: muted,
+                fa: !muted,
+                'fa-volume-up': !muted,
+                'icon-mute': muted,
+              })}
+              onClick={() => RecentEventsService.actions.toggleMuteEvents()}
+            />
+          </Tooltip>
+        </>
+      )}
     </div>
   );
 }

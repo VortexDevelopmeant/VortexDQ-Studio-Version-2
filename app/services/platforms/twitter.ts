@@ -208,7 +208,7 @@ export class TwitterPlatformService
   };
 
   get authUrl() {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const query = `_=${Date.now()}&skip_splash=true&external=electron&twitter&force_verify&origin=slobs`;
     return `https://${host}/slobs/login?${query}`;
   }
@@ -313,7 +313,7 @@ export class TwitterPlatformService
   // Note, this needs to be here but should never be called, because we
   // currently don't make any calls directly to Twitter
   fetchNewToken(): Promise<void> {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/twitter/refresh`;
     const headers = authorizedHeaders(this.userService.apiToken!);
     const request = new Request(url, { headers });
@@ -347,7 +347,7 @@ export class TwitterPlatformService
   }
 
   async startStream(opts: ITwitterStartStreamOptions) {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/twitter/stream/start`;
     const headers = authorizedHeaders(this.userService.apiToken!);
     const body = new FormData();
@@ -368,7 +368,7 @@ export class TwitterPlatformService
    * Request one of the enveloped X endpoints on core and unwrap `data`
    */
   private async requestScheduled<T>(path: string, init?: RequestInit): Promise<T> {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const headers = authorizedHeaders(this.userService.apiToken!);
     if (init?.body) headers.append('Content-Type', 'application/json');
     const url = `https://${host}/api/v5/slobs/twitter/scheduled${path}`;
@@ -458,7 +458,7 @@ export class TwitterPlatformService
   }
 
   async endStream(id: string) {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/twitter/stream/${id}/end`;
     const headers = authorizedHeaders(this.userService.apiToken!);
     const request = new Request(url, { headers, method: 'POST' });
@@ -477,7 +477,7 @@ export class TwitterPlatformService
   async fetchViewerCount(): Promise<number> {
     if (!this.state.broadcastId) return 0;
 
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/twitter/stream/${this.state.broadcastId}/info`;
     const headers = authorizedHeaders(this.userService.apiToken!);
     const request = new Request(url, { headers });
@@ -491,7 +491,7 @@ export class TwitterPlatformService
    * prepopulate channel info and save it to the store
    */
   async prepopulateInfo(): Promise<void> {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/twitter/info`;
     const headers = authorizedHeaders(this.userService.apiToken!);
 
@@ -543,7 +543,7 @@ export class TwitterPlatformService
       return game ? [{ id: game, name: gameName || game }, ...defaults] : defaults;
     }
 
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const params = new URLSearchParams({ category: searchString });
     const url = `https://${host}/api/v5/slobs/twitter/info?${params.toString()}`;
     const headers = authorizedHeaders(this.userService.apiToken!);
@@ -573,7 +573,7 @@ export class TwitterPlatformService
    * is what the form shows: the selected `game` persists in the settings after going live.
    */
   async putChannelInfo(settings: ITwitterStartStreamOptions): Promise<void> {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/twitter/info`;
     const headers = authorizedHeaders(this.userService.apiToken!);
     headers.append('Content-Type', 'application/json');

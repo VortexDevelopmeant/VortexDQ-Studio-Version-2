@@ -469,41 +469,15 @@ if (Utils.isMainWindow()) {
 
     // Note: this code path only displays when the keyboard shortcut is used such as Ctrl+Shift+Alt+D.
     diagnosticsService.actions.return
-      .uploadReport()
-      .then(r => {
-        remote.clipboard.writeText(r.report_code);
-        remote.dialog
-          .showMessageBox(remote.getCurrentWindow(), {
-            type: 'info',
-            title: $t('Diagnostic Report Uploaded Successfully'),
-            message: $t('Diagnostic Report Uploaded Successfully'),
-            detail:
-              $t(
-                'The diagnostic report was securely uploaded, and the Report ID below has been copied to your clipboard. Please provide the Report ID to the Streamlabs Streamer Success Team.',
-              ) +
-              '\n\n' +
-              r.report_code,
-            buttons: [$t('Copy Report ID'), $t('OK')],
-            noLink: true,
-          })
-          .then(({ response }) => {
-            if (response === 0) {
-              // Copy the report code to clipboard
-              remote.clipboard.writeText(r.report_code);
-            }
-            return;
-          });
-      })
-
+      .saveReport()
+      .then(reportPath => remote.shell.showItemInFolder(reportPath))
       .catch(e => {
         console.error('Error generating diagnostic report', e);
         remote.dialog.showMessageBox(remote.getCurrentWindow(), {
           type: 'error',
-          title: $t('Error Uploading Diagnostic Report'),
-          message: $t('Error Uploading Diagnostic Report'),
-          detail: $t(
-            'There was an error uploading the diagnostic report. Please try again, and let the Streamlabs Streamer Success team know if the issue persists.',
-          ),
+          title: $t('Error Saving Diagnostic Report'),
+          message: $t('Error Saving Diagnostic Report'),
+          detail: $t('The diagnostic report could not be saved.'),
           buttons: [$t('OK')],
           noLink: true,
         });

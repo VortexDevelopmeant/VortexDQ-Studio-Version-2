@@ -369,11 +369,7 @@ export class YoutubeService
   }
 
   get authUrl() {
-    const host = this.hostsService.streamlabs;
-    return (
-      `https://${host}/slobs/login?_=${Date.now()}` +
-      '&skip_splash=true&external=electron&youtube&force_verify&origin=slobs'
-    );
+    return ''; // `PlatformAuthService` handles signing in
   }
 
   get oauthToken() {
@@ -1190,14 +1186,7 @@ export class YoutubeService
   }
 
   async fetchNewToken(): Promise<void> {
-    const host = this.hostsService.streamlabs;
-    const url = `https://${host}/api/v5/slobs/youtube/token`;
-    const headers = authorizedHeaders(this.userService.apiToken!);
-    const request = new Request(url, { headers });
-
-    return jfetch<{ access_token: string }>(request).then(response =>
-      this.userService.updatePlatformToken('youtube', response.access_token),
-    );
+    return this.userService.refreshPlatformToken('youtube');
   }
 
   /**

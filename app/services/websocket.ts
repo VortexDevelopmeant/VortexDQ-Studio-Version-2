@@ -210,8 +210,7 @@ export class WebsocketService extends Service {
   }
 
   async openSocketConnection() {
-    if (!this.userService.isLoggedIn) {
-      console.warn('User must be logged in to make a socket connection');
+    if (!this.userService.hasCloud) {
       return;
     }
 
@@ -224,7 +223,7 @@ export class WebsocketService extends Service {
       this.socket.disconnect();
     }
 
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/socket-token`;
+    const url = `https://${this.hostsService.api}/api/v5/slobs/socket-token`;
     const headers = authorizedHeaders(this.userService.apiToken);
     const request = new Request(url, { headers });
 

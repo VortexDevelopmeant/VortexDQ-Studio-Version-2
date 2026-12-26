@@ -192,6 +192,9 @@ export default function DualOutputToggle(p: IDualOutputToggleProps) {
     ],
   );
 
+  // Dual Output needs linked platform accounts, which a VortexDQ account does not have yet
+  if (!v.isLoggedIn) return <></>;
+
   return (
     <div
       data-testid={v.dualOutputMode ? 'dual-output-active' : 'dual-output-inactive'}

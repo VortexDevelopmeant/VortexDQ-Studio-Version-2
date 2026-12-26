@@ -456,15 +456,12 @@ export class SettingsService extends StatefulService<ISettingsServiceState> {
 
   getCategories(): ESettingsCategory[] {
     let categories: ESettingsCategory[] = obs.NodeObs.OBS_settings_getListCategories();
-    // insert 'Multistreaming' after 'General'
-    categories.splice(1, 0, ESettingsCategory.Multistreaming);
     // Deleting 'Virtual Webcam' category to add it below to position properly
     categories = categories.filter(category => category !== ESettingsCategory.VirtualWebcam);
     categories = categories.concat([
       ESettingsCategory.SceneCollections,
       ESettingsCategory.Notifications,
       ESettingsCategory.Appearance,
-      ESettingsCategory.Mobile,
       ESettingsCategory.VirtualWebcam,
     ]);
 
@@ -488,9 +485,12 @@ export class SettingsService extends StatefulService<ISettingsServiceState> {
 
     categories.push(ESettingsCategory.GetSupport);
 
-    // TODO: Lock behind admin?
+    // Vision needs a server that VortexDQ does not have yet.
     // Show Vision settings for Windows, or for Mac in development. Do not show to Mac users in production.
-    if (getOS() === OS.Windows || (getOS() === OS.Mac && Utils.isDevMode())) {
+    if (
+      this.userService.hasCloud &&
+      (getOS() === OS.Windows || (getOS() === OS.Mac && Utils.isDevMode()))
+    ) {
       categories.push(ESettingsCategory.Vision);
     }
 
@@ -499,10 +499,6 @@ export class SettingsService extends StatefulService<ISettingsServiceState> {
     categories = categories.filter(
       category => !category.toLowerCase().startsWith('stream') || category === 'Stream',
     );
-
-    if (!this.userService.views.isPrime) {
-      categories.push(ESettingsCategory.Ultra);
-    }
 
     return categories;
   }

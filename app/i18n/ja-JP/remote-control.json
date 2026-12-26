@@ -4,7 +4,7 @@
   "Generate new": "新規生成",
   "Port": "ポート",
   "IP Addresses": "IPアドレス",
-  "The free Streamlabs Controller app allows you to control VortexDQ Studio from your iOS or Android device. You must be logged in to use this feature.": "無料 Streamlabs Controller アプリによって、VortexDQ Studio を iOS または Android デバイスからコントロールできます。この機能を使用するにはログインする必要があります。",
+  "The free VortexDQ Controller app allows you to control VortexDQ Studio from your iOS or Android device. You must be logged in to use this feature.": "無料 VortexDQ Controller アプリによって、VortexDQ Studio を iOS または Android デバイスからコントロールできます。この機能を使用するにはログインする必要があります。",
   "Allow Controller app connections": "コントローラーアプリの接続を許可する",
   "Connected Devices": "接続済みデバイス",
   "Disconnect": "切断",

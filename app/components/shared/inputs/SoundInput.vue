@@ -2,7 +2,7 @@
   <div class="media-box">
     <div class="url-uploader" v-if="showUrlUpload">
       {{ $t('Image URL') }}
-      <text-input v-model="url" :metadata="{ placeholder: `${$t('Example')}: https://yoururl.com/image/Streamlabs` }" />
+      <text-input v-model="url" :metadata="{ placeholder: `${$t('Example')}: https://yoururl.com/image/VortexDQ` }" />
       <button class="button button--action" @click="uploadUrl">{{ $t('Submit') }}</button>
     </div>
     <div class="footer">

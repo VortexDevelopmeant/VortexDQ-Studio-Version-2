@@ -69,7 +69,7 @@ export function AppearanceSettings() {
     MagicLinkService.actions.linkToPrime('slobs-ui-themes');
   }
 
-  const shouldShowPrime = isLoggedIn && !isPrime;
+  const shouldShowPrime = UserService.hasCloud && !isPrime;
   const shouldShowEmoteSettings = isLoggedIn && getDefined(UserService.platform).type === 'twitch';
 
   return (

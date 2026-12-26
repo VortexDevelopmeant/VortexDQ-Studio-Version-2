@@ -5,19 +5,19 @@ import { alertAsync } from 'components-react/modals';
 import { AuthModal } from 'components-react/shared/AuthModal';
 import DualOutputControls from 'components-react/shared/DualOutputControls';
 import { SwitchInput } from 'components-react/shared/inputs';
+import { useVortexdqAccount } from 'components-react/shared/VortexdqSignIn';
 import MenuItem from 'components-react/shared/MenuItem';
 import throttle from 'lodash/throttle';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { $t } from 'services/i18n';
 import { ESettingsCategory } from 'services/settings';
 import { $i } from 'services/utils';
+import { VORTEXDQ_SITE } from 'util/vortexdq-api';
 import { useVuex } from '../hooks';
 import { Services } from '../service-provider';
 import styles from './ToolsNav.m.less';
-import PlatformIndicator from './PlatformIndicator';
 import HelpTip from 'components-react/shared/HelpTip';
 import { EDismissable } from 'services/dismissables';
-import { platformLabels } from 'services/platforms';
 
 /**
  * Returns tools nav items (fragment), any modals that must live outside the
@@ -35,42 +35,21 @@ export function useToolsNav() {
     TransitionsService,
     DualOutputService,
     StreamingService,
-    MagicLinkService,
+    VortexdqAccountService,
+    SourcesService,
+    StreamAlertsService,
   } = Services;
 
-  const {
-    isLoggedIn,
-    username,
-    dualOutputMode,
-    studioMode,
-    platform,
-    updateStyleBlockers,
-    isRecording,
-  } = useVuex(
+  const { signedIn, name } = useVortexdqAccount();
+  const { dualOutputMode, studioMode, updateStyleBlockers, isRecording } = useVuex(
     () => ({
-      isLoggedIn: UserService.views.isLoggedIn,
-      username: UserService.views.username,
       dualOutputMode: Services.DualOutputService.views.dualOutputMode,
       studioMode: TransitionsService.views.studioMode,
-      platform: UserService.views.auth?.platforms[UserService.views.auth?.primaryPlatform],
       updateStyleBlockers: WindowsService.actions.updateStyleBlockers,
       isRecording: StreamingService.views.isRecording,
     }),
     false,
   );
-
-  /**
-   * The user display name.
-   *
-   * @note Some platforms (e.g. Instagram) don't provide a username.
-   * Use the platform name instead.
-   */
-  const displayName = useMemo(() => {
-    if (!isLoggedIn) return $t('Log In');
-    if (username) return username;
-    if (platform) return $t('%{platform} User', { platform: platformLabels(platform.type) });
-    return $t('Logged In');
-  }, [isLoggedIn, platform, username]);
 
   const [showModal, setShowModal] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
@@ -115,10 +94,9 @@ export function useToolsNav() {
         async () => {
           UsageStatisticsService.actions.recordClick('NavMenu', 'dashboard');
           try {
-            const link = await MagicLinkService.getDashboardMagicLink();
-            remote.shell.openExternal(link);
+            await remote.shell.openExternal(`${VORTEXDQ_SITE}/dashboard`);
           } catch (e: unknown) {
-            console.error('Error generating dashboard magic link', e);
+            console.error('Error opening the dashboard', e);
           }
         },
         2000,
@@ -128,9 +106,9 @@ export function useToolsNav() {
   );
 
   const handleAuth = () => {
-    if (isLoggedIn) {
-      DualOutputService.actions.setDualOutputModeIfPossible(false, true);
-      UserService.actions.logOut();
+    if (signedIn) {
+      setShowModal(false);
+      VortexdqAccountService.actions.signOut();
     } else {
       WindowsService.actions.closeChildWindow();
       UserService.actions.showLogin();
@@ -168,6 +146,24 @@ export function useToolsNav() {
 
   const items = (
     <>
+      <MenuItem
+        title={$t('Guests')}
+        icon={<i className="icon-team-2" />}
+        onClick={() => SourcesService.actions.showGuestCamProperties()}
+        className={cx(styles.compact, styles.iconOnly)}
+        wrapperClassName={styles.toolsNav}
+        data-testid="nav-guests"
+      />
+
+      <MenuItem
+        title={$t('Alerts and Chat')}
+        icon={<i className="icon-notifications" />}
+        onClick={() => StreamAlertsService.actions.showWindow()}
+        className={cx(styles.compact, styles.iconOnly)}
+        wrapperClassName={styles.toolsNav}
+        data-testid="nav-alerts"
+      />
+
       <MenuItem
         title={$t('Dual Output')}
         icon={!dualOutputMode && <i className="icon-dual-output" />}
@@ -212,7 +208,7 @@ export function useToolsNav() {
         <hr />
       </MenuItem>
 
-      {isLoggedIn && (
+      {signedIn && (
         <MenuItem
           title={$t('Dashboard')}
           icon={<i className="icon-dashboard" />}
@@ -242,18 +238,12 @@ export function useToolsNav() {
       <MenuItem
         data-testid="nav-auth"
         wrapperClassName={styles.toolsNav}
-        onClick={() => (isLoggedIn ? setShowModal(true) : handleAuth())}
+        onClick={() => (signedIn ? setShowModal(true) : handleAuth())}
       >
         <div ref={profileRef} className={styles.userProfileAnchor}>
           <Tooltip
             title={
-              <div className={styles.userProfileTooltip}>
-                {isLoggedIn ? (
-                  <PlatformIndicator platform={platform} displayName={displayName} />
-                ) : (
-                  $t('Log In')
-                )}
-              </div>
+              <div className={styles.userProfileTooltip}>{signedIn ? name : $t('Log In')}</div>
             }
             placement="left"
             arrowPointAtCenter
@@ -272,7 +262,7 @@ export function useToolsNav() {
     <>
       <AuthModal
         title={$t('Confirm')}
-        prompt={$t('Are you sure you want to log out %{username}?', { username: displayName })}
+        prompt={$t('Are you sure you want to log out %{username}?', { username: name })}
         showModal={showModal}
         handleAuth={handleAuth}
         handleShowModal={setShowModal}
@@ -286,9 +276,7 @@ export function useToolsNav() {
           compact
         >
           <div>
-            {$t(
-              'Gain access to additional features by logging in with your preferred streaming platform.',
-            )}
+            {$t('Log in with your VortexDQ account to bring guests into your show with a link.')}
           </div>
         </HelpTip>
       </div>
@@ -297,7 +285,7 @@ export function useToolsNav() {
 
   // Signature of everything that can change this fragment's rendered width,
   // for useNavCollapse to know when to re-measure.
-  const contentKey = `${isLoggedIn}|${dualOutputMode}`;
+  const contentKey = `${signedIn}|${dualOutputMode}`;
 
   return { items, modals, contentKey };
 }

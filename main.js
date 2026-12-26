@@ -93,6 +93,7 @@ const {
   checkVCRuntime,
   DOWNLOAD_URL: VC_RUNTIME_DOWNLOAD_URL,
 } = require('./app/util/vc-runtime-check');
+const { offerUpdate, removeOldApp } = require('./app/util/app-updater');
 const uuid = require('uuid/v4');
 const semver = require('semver');
 const windowStateKeeper = require('electron-window-state');
@@ -101,7 +102,7 @@ const pid = require('process').pid;
 app.commandLine.appendSwitch('force-ui-direction', 'ltr');
 app.commandLine.appendSwitch(
   'ignore-connections-limit',
-  'streamlabs.com,youtube.com,twitch.tv,facebook.com,mixer.com',
+  'vortexdq.com,youtube.com,twitch.tv,facebook.com,mixer.com',
 );
 
 process.env.IPC_UUID = `slobs-${uuid()}`;
@@ -445,6 +446,31 @@ async function verifyVCRuntime() {
   return false;
 }
 
+/** Runs once the app is up: removes the old VortexDQ Studio, then looks for an update. */
+async function afterAppInit() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+
+  const { execFile } = require('child_process');
+  await removeOldApp({
+    execFile: util.promisify((file, args, cb) =>
+      execFile(file, args, { windowsHide: true }, (e, stdout) => cb(e, stdout)),
+    ),
+    log: console.log,
+  });
+
+  if (process.argv.includes('--skip-update')) return;
+  await offerUpdate({
+    dialog,
+    shell,
+    fetch: require('node-fetch'),
+    currentVersion: pjson.version,
+    directory: path.join(app.getPath('temp'), 'vortexdq-studio-update'),
+    window: mainWindow,
+    quit: () => mainWindow.close(),
+    log: console.log,
+  });
+}
+
 async function startApp() {
   if (!(await verifyVCRuntime())) {
     app.exit();
@@ -744,6 +770,8 @@ async function startApp() {
 
   ipcMain.on('AppInitFinished', () => {
     workerInitFinished = true;
+    console.log('App init finished');
+    afterAppInit();
 
     waitingVuexStores.forEach(winId => {
       BrowserWindow.fromId(winId).send('initFinished');
@@ -850,14 +878,13 @@ ipcMain.on('protocolLinkReady', () => {
 });
 
 app.on('ready', () => {
-  // VortexDQ Studio has no update feed of its own yet. The feed below belongs to Streamlabs
-  // and would replace this app with an official Streamlabs Desktop build, so updates only
-  // run when explicitly forced. Point `baseUrl` at a VortexDQ feed before re-enabling.
+  // Updates come from app-updater.js once the app is running. This is Streamlabs' own updater,
+  // which needs a different kind of feed, so it only runs when explicitly forced.
   if (!process.argv.includes('--skip-update') && process.env.SLOBS_FORCE_AUTO_UPDATE) {
     // Windows uses our custom update, Mac uses electron-updater
     if (process.platform === 'win32') {
       const updateInfo = {
-        baseUrl: 'https://slobs-cdn.streamlabs.com',
+        baseUrl: 'https://vortexdq.com/projects/studio/download',
         version: pjson.version,
         exec: process.argv,
         cwd: process.cwd(),

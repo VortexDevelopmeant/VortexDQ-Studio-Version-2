@@ -34,13 +34,13 @@ const PLATFORM_RULES = {
 class SharedStorageServiceViews extends ViewHandler<{}> {
   getPlatformLink(platform: string, id: string) {
     if (platform === 'crossclip') {
-      return `https://crossclip.streamlabs.com/storage/${id}`;
+      return 'https://vortexdq.com/products/studio/';
     }
     if (platform === 'typestudio') {
-      return `https://podcasteditor.streamlabs.com/storage/${id}`;
+      return 'https://vortexdq.com/products/studio/';
     }
     if (platform === 'videoeditor') {
-      return `https://videoeditor.streamlabs.com/import/${id}`;
+      return 'https://vortexdq.com/products/studio/';
     }
     return '';
   }
@@ -57,7 +57,7 @@ export class SharedStorageService extends Service {
   uploading = false;
 
   get host() {
-    return `https://${this.hostsService.streamlabs}/api/v5/slobs/streamlabs-storage`;
+    return `https://${this.hostsService.api}/api/v5/slobs/streamlabs-storage`;
   }
 
   get views() {

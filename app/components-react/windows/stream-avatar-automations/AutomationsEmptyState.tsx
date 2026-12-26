@@ -2,8 +2,7 @@ import React from 'react';
 import { $t } from 'services/i18n';
 import styles from './AutomationsEmptyState.m.less';
 
-const PLACEHOLDER_IMG =
-  'https://cdn-avatar-builds.streamlabs.com/assets/ISA-automation-placeholder.png';
+const PLACEHOLDER_IMG = 'https://vortexdq.com/studio/assets/assets/ISA-automation-placeholder.png';
 
 export default function AutomationsEmptyState() {
   return (

@@ -479,7 +479,7 @@ export class AppService extends StatefulService<IAppState> {
   private async downloadAutoGameCaptureConfig() {
     // download game-list for auto game capture
     await downloadFile(
-      'https://slobs-cdn.streamlabs.com/configs/game_capture_list.json',
+      'https://vortexdq.com/studio/assets/configs/game_capture_list.json',
       `${this.appDataDirectory}/game_capture_list.json`,
     );
   }

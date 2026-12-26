@@ -1,88 +1,60 @@
 import { Service } from './core/service';
-import Util from 'services/utils';
-import { Inject } from './core/injector';
-import { ViewHandler } from './core';
-import { I18nService } from 'app-services';
 
-// Hands out hostnames to the rest of the app. Eventually
-// we should allow overriding this value. But for now we
-// are just keeping the value in one place.
+const SITE = 'vortexdq.com';
+
+/**
+ * Hands out hostnames to the rest of the app, so they are kept in one place. Everything points
+ * at vortexdq.com: the app must not send user data anywhere else.
+ */
 export class HostsService extends Service {
-  get streamlabs() {
-    if (Util.shouldUseLocalHost()) {
-      return 'streamlabs.site';
-    } else if (Util.shouldUseBeta()) {
-      return 'beta.streamlabs.com';
-    }
+  get site() {
+    return SITE;
+  }
 
-    return 'streamlabs.com';
+  /** Host of the account-linked platform, widget and alert API. */
+  get api() {
+    return SITE;
   }
 
   get overlays() {
-    return 'overlays.streamlabs.com';
+    return SITE;
   }
 
   get media() {
-    return 'media.streamlabs.com';
+    return SITE;
   }
 
   get io() {
-    if (Util.shouldUseLocalHost()) {
-      return 'http://io.streamlabs.site:4567';
-    } else if (Util.shouldUseBeta()) {
-      return 'https://beta.streamlabs.com';
-    }
-
-    return 'https://aws-io.streamlabs.com';
+    return `https://${SITE}`;
   }
 
   get cdn() {
-    return 'cdn.streamlabs.com';
+    return `${SITE}/studio/assets`;
   }
 
   get platform() {
-    return 'platform.streamlabs.com';
+    return SITE;
   }
 
   get highlighterCdn() {
-    if (Util.shouldUseBeta()) {
-      return 'cdn-highlighter-desktop.streamlabs.com/staging';
-    }
-
-    return 'cdn-highlighter-desktop.streamlabs.com/production';
-  }
-
-  get analitycs() {
-    return 'r2d2.streamlabs.com';
+    return `${SITE}/studio/assets/highlighter`;
   }
 
   get streamAvatarApi() {
-    if (Util.getAvatarEnvironment() === 'local') {
-      return 'localhost:3000';
-    }
-
-    if (Util.getAvatarEnvironment() === 'staging') {
-      return 'ai-agent.streamlabs.com';
-    }
-
-    return 'isa.streamlabs.com';
+    return SITE;
   }
 }
 
 export class UrlService extends Service {
-  @Inject('HostsService') private hosts: HostsService;
-  @Inject('I18nService') private i18nService: I18nService;
-
   get protocol() {
-    return Util.shouldUseLocalHost() ? 'http://' : 'https://';
+    return 'https://';
   }
 
-  getStreamlabsApi(endpoint: string) {
-    return `${this.protocol}${this.hosts.streamlabs}/api/v5/slobs/${endpoint}`;
+  getApi(endpoint: string) {
+    return `${this.protocol}${SITE}/api/v5/slobs/${endpoint}`;
   }
 
   get supportLink() {
-    const locale = this.i18nService.state.locale;
-    return `https://support.streamlabs.com/hc/${locale.toLowerCase()}`;
+    return `${this.protocol}${SITE}/support`;
   }
 }

@@ -16,6 +16,7 @@ import uuid from 'uuid/v4';
 import { Subject, Subscription } from 'rxjs';
 import mapValues from 'lodash/mapValues';
 import { WidgetsService, WidgetType } from './widgets';
+import { StreamAlertsService } from 'app-services';
 
 export interface IRecentEvent {
   name?: string;
@@ -441,6 +442,7 @@ export class RecentEventsService extends StatefulService<IRecentEventsState> {
   @Inject() private userService: UserService;
   @Inject() private windowsService: WindowsService;
   @Inject() private websocketService: WebsocketService;
+  @Inject() private streamAlertsService: StreamAlertsService;
 
   safeModeStatusChanged = new Subject<ESafeModeStatus>();
 
@@ -486,6 +488,30 @@ export class RecentEventsService extends StatefulService<IRecentEventsState> {
   }
 
   async syncEventsState() {
+    if (!this.userService.hasCloud) {
+      // Events come from `StreamAlertsService`, which also has its own settings for what to show
+      this.SET_FILTER_CONFIG({
+        ...this.state.filterConfig,
+        follow: true,
+        bits: true,
+        raid: true,
+        subscription: true,
+        subscription_tier_1: true,
+        subscription_tier_2: true,
+        subscription_tier_3: true,
+        primesub: true,
+        gifted_sub: true,
+        resub: true,
+        resub_tier_1: true,
+        resub_tier_2: true,
+        resub_tier_3: true,
+        resub_prime: true,
+      });
+      this.unsubscribeFromSocketConnection();
+      this.subscribeToSocketConnection();
+      return;
+    }
+
     const config = await this.fetchConfig();
     if (config) this.applyConfig(config);
     this.formEventsArray();
@@ -517,7 +543,7 @@ export class RecentEventsService extends StatefulService<IRecentEventsState> {
   fetchRecentEvents() {
     const typeString = this.getEventTypesString();
     // eslint-disable-next-line
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/recentevents/${this.userService.widgetToken}?types=${typeString}`;
+    const url = `https://${this.hostsService.api}/api/v5/slobs/recentevents/${this.userService.widgetToken}?types=${typeString}`;
     const headers = authorizedHeaders(this.userService.apiToken);
     const request = new Request(url, { headers });
     return jfetch<{ data: Dictionary<IRecentEvent[]> }>(request).catch(() => {
@@ -527,7 +553,7 @@ export class RecentEventsService extends StatefulService<IRecentEventsState> {
 
   async fetchConfig() {
     // eslint-disable-next-line
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/widget/config?widget=recent_events`;
+    const url = `https://${this.hostsService.api}/api/v5/slobs/widget/config?widget=recent_events`;
     const headers = authorizedHeaders(this.userService.apiToken);
     return jfetch<IRecentEventsConfig>(url, { headers }).catch(() => {
       console.warn('Error fetching recent events config');
@@ -536,7 +562,7 @@ export class RecentEventsService extends StatefulService<IRecentEventsState> {
 
   fetchMediaShareState() {
     // eslint-disable-next-line
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/widget/config?widget=media-sharing`;
+    const url = `https://${this.hostsService.api}/api/v5/slobs/widget/config?widget=media-sharing`;
     const headers = authorizedHeaders(this.userService.apiToken);
     return jfetch<{ settings: { advanced_settings: { enabled: boolean } } }>(url, {
       headers,
@@ -631,7 +657,7 @@ export class RecentEventsService extends StatefulService<IRecentEventsState> {
   }
 
   async fetchReadReceipts(hashValues: string): Promise<{ data: Dictionary<boolean> }> {
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/readreceipts`;
+    const url = `https://${this.hostsService.api}/api/v5/slobs/readreceipts`;
     const headers = authorizedHeaders(
       this.userService.apiToken,
       new Headers({ 'Content-Type': 'application/json' }),
@@ -644,11 +670,13 @@ export class RecentEventsService extends StatefulService<IRecentEventsState> {
   }
 
   async repeatAlert(event: IRecentEvent) {
+    if (!this.userService.hasCloud) return this.streamAlertsService.repeat(event);
+
     const headers = authorizedHeaders(
       this.userService.apiToken,
       new Headers({ 'Content-Type': 'application/json' }),
     );
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/widget/repeatalert`;
+    const url = `https://${this.hostsService.api}/api/v5/slobs/widget/repeatalert`;
     const body = JSON.stringify({
       data: event,
       type: event.type,
@@ -659,8 +687,10 @@ export class RecentEventsService extends StatefulService<IRecentEventsState> {
 
   async readAlert(event: IRecentEvent) {
     this.TOGGLE_RECENT_EVENT_READ(event.uuid);
+    if (!this.userService.hasCloud) return;
+
     const newEvent = this.views.getEvent(event.uuid);
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/widget/readalert`;
+    const url = `https://${this.hostsService.api}/api/v5/slobs/widget/readalert`;
     const headers = authorizedHeaders(
       this.userService.apiToken,
       new Headers({ 'Content-Type': 'application/json' }),
@@ -674,7 +704,7 @@ export class RecentEventsService extends StatefulService<IRecentEventsState> {
   }
 
   async postUpdateFilterPreferences() {
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/widget/recentevents`;
+    const url = `https://${this.hostsService.api}/api/v5/slobs/widget/recentevents`;
     const headers = authorizedHeaders(
       this.userService.apiToken,
       new Headers({ 'Content-Type': 'application/json' }),
@@ -685,21 +715,23 @@ export class RecentEventsService extends StatefulService<IRecentEventsState> {
   }
 
   async skipAlert() {
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/alerts/skip`;
+    if (!this.userService.hasCloud) return this.streamAlertsService.skip();
+
+    const url = `https://${this.hostsService.api}/api/v5/slobs/alerts/skip`;
     const headers = authorizedHeaders(this.userService.apiToken);
     const request = new Request(url, { headers, method: 'POST' });
     return await fetch(request).then(handleResponse);
   }
 
   async pauseAlertQueue() {
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/alerts/pause_queue`;
+    const url = `https://${this.hostsService.api}/api/v5/slobs/alerts/pause_queue`;
     const headers = authorizedHeaders(this.userService.apiToken);
     const request = new Request(url, { headers, method: 'POST' });
     return fetch(request).then(handleResponse);
   }
 
   async unpauseAlertQueue() {
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/alerts/unpause_queue`;
+    const url = `https://${this.hostsService.api}/api/v5/slobs/alerts/unpause_queue`;
     const headers = authorizedHeaders(this.userService.apiToken);
     const request = new Request(url, { headers, method: 'POST' });
     return fetch(request).then(handleResponse);
@@ -991,7 +1023,7 @@ export class RecentEventsService extends StatefulService<IRecentEventsState> {
       this.userService.apiToken,
       new Headers({ 'Content-Type': 'application/json' }),
     );
-    const url = `https://${this.hostsService.streamlabs}/api/v5/widgets/desktop/chat-box/notifications`;
+    const url = `https://${this.hostsService.api}/api/v5/widgets/desktop/chat-box/notifications`;
     const body = JSON.stringify({ enable: val });
     try {
       await jfetch(new Request(url, { headers, body, method: 'POST' }));
@@ -1006,7 +1038,7 @@ export class RecentEventsService extends StatefulService<IRecentEventsState> {
       this.userService.apiToken,
       new Headers({ 'Content-Type': 'application/json' }),
     );
-    const url = `https://${this.hostsService.streamlabs}/api/v5/widgets/desktop/chat-box`;
+    const url = `https://${this.hostsService.api}/api/v5/widgets/desktop/chat-box`;
     try {
       const resp = await jfetch<any>(new Request(url, { headers, method: 'GET' }));
       if (!resp?.data?.settings) return;
@@ -1021,12 +1053,17 @@ export class RecentEventsService extends StatefulService<IRecentEventsState> {
       this.userService.apiToken,
       new Headers({ 'Content-Type': 'application/json' }),
     );
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/widget/recentevents/eventspanel`;
+    const url = `https://${this.hostsService.api}/api/v5/slobs/widget/recentevents/eventspanel`;
     const body = JSON.stringify({ muted: !this.state.muted });
     return await fetch(new Request(url, { headers, body, method: 'POST' })).then(handleResponse);
   }
 
   async toggleQueue() {
+    if (!this.userService.hasCloud) {
+      this.SET_PAUSED(!this.state.queuePaused);
+      return this.streamAlertsService.setPaused(this.state.queuePaused);
+    }
+
     try {
       this.state.queuePaused ? await this.unpauseAlertQueue() : await this.pauseAlertQueue();
     } catch (e: unknown) {}
@@ -1057,7 +1094,7 @@ export class RecentEventsService extends StatefulService<IRecentEventsState> {
   }
 
   async spinWheel() {
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/widget/wheel/spin/${this.userService.widgetToken}`;
+    const url = `https://${this.hostsService.api}/api/v5/slobs/widget/wheel/spin/${this.userService.widgetToken}`;
     const headers = authorizedHeaders(this.userService.apiToken);
     const request = new Request(url, { headers, method: 'POST' });
     const response = await fetch(request);
@@ -1077,7 +1114,7 @@ export class RecentEventsService extends StatefulService<IRecentEventsState> {
   }
 
   async fetchSafeModeStatus() {
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/safemode`;
+    const url = `https://${this.hostsService.api}/api/v5/slobs/safemode`;
     const headers = authorizedHeaders(this.userService.apiToken);
     return jfetch<{
       safe_mode_settings: { active: boolean; data: ISafeModeServerSettings; ends_at: number };
@@ -1133,7 +1170,7 @@ export class RecentEventsService extends StatefulService<IRecentEventsState> {
       this.userService.apiToken,
       new Headers({ 'Content-Type': 'application/json' }),
     );
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/safemode`;
+    const url = `https://${this.hostsService.api}/api/v5/slobs/safemode`;
     const sm = this.state.safeMode;
     const body = JSON.stringify({
       clear_chat: sm.clearChat,
@@ -1164,7 +1201,7 @@ export class RecentEventsService extends StatefulService<IRecentEventsState> {
     if (!this.state.safeMode.enabled) return;
 
     const headers = authorizedHeaders(this.userService.apiToken);
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/safemode`;
+    const url = `https://${this.hostsService.api}/api/v5/slobs/safemode`;
     this.SET_SAFE_MODE_SETTINGS({ loading: true });
     const promise = jfetch(new Request(url, { headers, method: 'DELETE' }));
 

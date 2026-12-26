@@ -11,6 +11,7 @@ import {
   IPlatformService,
   EPlatformCallResult,
   IPlatformAuth,
+  platformLabels,
   platformList,
   canBePrimaryPlatform,
 } from 'services/platforms';
@@ -24,6 +25,7 @@ import { WindowsService } from 'services/windows';
 import { $t, I18nService } from 'services/i18n';
 import uuid from 'uuid/v4';
 import { OnboardingService } from 'services/onboarding';
+import { OnboardingV2Service } from 'services/onboarding/onboarding-v2';
 import { NavigationService } from 'services/navigation';
 import { SettingsService } from 'services/settings';
 import * as obs from '../../../obs-api';
@@ -41,7 +43,8 @@ import { JsonrpcService } from 'services/api/jsonrpc';
 import * as remote from '@electron/remote';
 import { TikTokService } from 'services/platforms/tiktok';
 import { TTikTokLiveScopeTypes } from 'services/platforms/tiktok/api';
-import { UsageStatisticsService } from 'app-services';
+import { PlatformAuthService, UsageStatisticsService } from 'app-services';
+import { canLinkPlatform, TLinkablePlatform } from 'services/platform-auth/clients';
 import { debounce } from 'lodash-decorators';
 import { getOS, OS } from 'util/operating-systems';
 import { URLSearchParams } from 'url';
@@ -59,7 +62,7 @@ interface IStreamlabsID {
 
 export interface IUserAuth {
   widgetToken: string;
-  apiToken: string; // Streamlabs API Token
+  apiToken: string; // VortexDQ API Token
 
   /**
    * Old key from when SLOBS only supported a single platform account
@@ -196,6 +199,11 @@ class UserViews extends ViewHandler<IUserServiceState> {
     return !!(this.state.auth && this.state.auth.widgetToken && this.state.loginValidated);
   }
 
+  /** @see UserService.cloudLogin */
+  get hasCloud() {
+    return this.isLoggedIn && !!this.state.auth.apiToken;
+  }
+
   /**
    * If the user has an SLID but doesn't have a primary platform, then
    * the user is in a partially authed state until they have a primary
@@ -291,7 +299,7 @@ class UserViews extends ViewHandler<IUserServiceState> {
   }
 
   async appStoreUrl(params?: { appId?: string | undefined; type?: string | undefined }) {
-    let url = `https://${this.hostsService.streamlabs}/library/app-store`;
+    let url = `https://${this.hostsService.api}/library/app-store`;
 
     if (params?.appId) {
       url = `${url}/app/${params?.appId}`;
@@ -327,6 +335,7 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
   @Inject() private sceneCollectionsService: SceneCollectionsService;
   @Inject() private windowsService: WindowsService;
   @Inject() private onboardingService: OnboardingService;
+  @Inject() private onboardingV2Service: OnboardingV2Service;
   @Inject() private navigationService: NavigationService;
   @Inject() private settingsService: SettingsService;
   @Inject() private streamSettingsService: StreamSettingsService;
@@ -337,6 +346,7 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
   @Inject() private notificationsService: NotificationsService;
   @Inject() private jsonrpcService: JsonrpcService;
   @Inject() private usageStatisticsService: UsageStatisticsService;
+  @Inject() private platformAuthService: PlatformAuthService;
   @Inject('TikTokService') tiktokService: TikTokService;
 
   setPrimaryPlatform(platform: TPlatform) {
@@ -499,6 +509,14 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
   subscribedToPrime = new Subject();
 
   /**
+   * A login that comes with a studio API for things like widgets, multistream and cloud backup.
+   * VortexDQ does not have one yet, so this does not happen: accounts are linked on this computer
+   * and `apiToken` is empty. Services that only work with that API listen to this instead of
+   * `userLogin`, and check `hasCloud` instead of `isLoggedIn`.
+   */
+  cloudLogin = new Subject<IUserAuth>();
+
+  /**
    * Used by child and 1-off windows to update their sentry contexts
    */
   sentryContext = new Subject<ISentryContext>();
@@ -522,7 +540,7 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
         await this.clearForceLoginStatus();
         await this.reauthenticate(false, {
           message: $t(
-            "You've merged a Streamlabs ID to your account, please log back in to ensure you have the right credentials.",
+            "You've merged a VortexDQ account to your account, please log back in to ensure you have the right credentials.",
           ),
         });
       }
@@ -707,7 +725,7 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
   async validateLogin(): Promise<boolean> {
     if (!this.state.auth) return;
 
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const headers = authorizedHeaders(this.apiToken);
     const url = `https://${host}/api/v5/slobs/validate`;
     const request = new Request(url, { headers });
@@ -804,7 +822,7 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
         const message =
           validationError === 'missing_scope'
             ? $t(
-                'Streamlabs requires additional permissions from your Twitch account. Please log in with Twitch to continue.',
+                'VortexDQ requires additional permissions from your Twitch account. Please log in with Twitch to continue.',
               )
             : $t('Your Twitch access token has expired. Please log in with Twitch to continue.');
         this.usageStatisticsService.recordAnalyticsEvent('TwitchCredentialsAlert', validationError);
@@ -914,7 +932,7 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
   fetchLinkedPlatforms() {
     if (!this.state.auth || !this.state.auth.apiToken) return;
 
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const headers = authorizedHeaders(this.apiToken);
     const url = `https://${host}/api/v5/restream/user/info`;
     const request = new Request(url, { headers });
@@ -929,7 +947,9 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
   }
 
   async setPrimeStatus() {
-    const host = this.hostsService.streamlabs;
+    if (!this.apiToken) return null;
+
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/prime`; // TODO: will this url change?
     const headers = authorizedHeaders(this.apiToken);
     const request = new Request(url, { headers });
@@ -1021,6 +1041,11 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
     if (this.state.auth) return this.state.auth.apiToken;
   }
 
+  /** @see cloudLogin */
+  get hasCloud() {
+    return this.isLoggedIn && !!this.apiToken;
+  }
+
   get widgetToken() {
     if (this.isLoggedIn) {
       return this.state.auth.widgetToken;
@@ -1080,7 +1105,7 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
 
   recentEventsUrl() {
     if (!this.isLoggedIn) return '';
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const token = this.widgetToken;
     const nightMode = this.customizationService.isDarkTheme ? 'night' : 'day';
     const isMediaShare =
@@ -1099,12 +1124,12 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
     const i18nService = I18nService.instance as I18nService; // TODO: replace with getResource('I18nService')
     const locale = i18nService.state.locale;
     // eslint-disable-next-line
-    return `https://${this.hostsService.streamlabs}/slobs/dashboard?oauth_token=${token}&mode=${nightMode}&r=${subPage}&l=${locale}&hidenav=${hideNav}`;
+    return `https://${this.hostsService.api}/slobs/dashboard?oauth_token=${token}&mode=${nightMode}&r=${subPage}&l=${locale}&hidenav=${hideNav}`;
   }
 
   async alertboxLibraryUrl(id?: string) {
     const uiTheme = this.customizationService.isDarkTheme ? 'night' : 'day';
-    let url = `https://${this.hostsService.streamlabs}/alert-box-themes?mode=${uiTheme}&slobs`;
+    let url = `https://${this.hostsService.api}/alert-box-themes?mode=${uiTheme}&slobs`;
 
     if (id) url += `&id=${id}`;
 
@@ -1114,7 +1139,7 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
   async overlaysUrl(type?: TOverlayType, params?: TOverlayParams) {
     const uiTheme = this.customizationService.isDarkTheme ? 'night' : 'day';
 
-    let url = `https://${this.hostsService.streamlabs}/library`;
+    let url = `https://${this.hostsService.api}/library`;
     const modeQuery = `mode=${uiTheme}&slobs`;
 
     if (type && params) {
@@ -1138,7 +1163,7 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
   }
 
   getDonationSettings() {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/donation/settings`;
     const headers = authorizedHeaders(this.apiToken);
     const request = new Request(url, { headers });
@@ -1147,8 +1172,8 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
   }
 
   async showLogin() {
-    if (this.isLoggedIn) await this.logOut();
-    this.onboardingService.start({ isLogin: true });
+    // Linked platforms are separate from the VortexDQ account and stay linked
+    this.onboardingV2Service.showLogin();
   }
 
   /**
@@ -1157,7 +1182,7 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
   clearForceLoginStatus() {
     if (!this.state.auth || !this.state.auth.apiToken) return;
 
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const headers = authorizedHeaders(this.apiToken);
     const url = `https://${host}/api/v5/slobs/clear-force-login-status`;
     const request = new Request(url, { headers, method: 'POST' });
@@ -1189,6 +1214,7 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
     this.VALIDATE_LOGIN(true);
     this.setSentryContext();
     this.userLogin.next(auth);
+    if (auth.apiToken) this.cloudLogin.next(auth);
 
     const forceRelogin = await this.updateLinkedPlatforms();
 
@@ -1231,7 +1257,7 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
           title: 'Twitch Error',
           message: $t(
             $t(
-              'Streamlabs requires additional permissions from your Twitch account. Please log in with Twitch to continue.',
+              'VortexDQ requires additional permissions from your Twitch account. Please log in with Twitch to continue.',
             ),
           ),
           buttons: [$t('Refresh Login')],
@@ -1260,6 +1286,7 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
     this.settingsService.setSettingValue('Stream', 'key', '');
 
     this.writeUserIdFile();
+    this.platformAuthService.forgetAll();
     this.unsubscribeFromSocketConnection();
     this.LOGOUT();
     this.userLogout.next();
@@ -1272,7 +1299,7 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
   }
 
   /**
-   * Streamlabs ID is a special login case.  Once SL ID auth is complete,
+   * VortexDQ account is a special login case.  Once SL ID auth is complete,
    * we need to make sure they have at least 1 streaming platform linked
    * before completing the login process.  If they don't have at least 1
    * platform linked, they will be prompted to merge a platform into their
@@ -1282,9 +1309,7 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
     const query = `_=${Date.now()}&skip_splash=true&external=electron&slid&force_verify&origin=slobs${
       merge ? '&intent=merge' : ''
     }`;
-    const url = `https://${this.hostsService.streamlabs}/slobs/${
-      signup ? 'signup' : 'login'
-    }?${query}`;
+    const url = `https://${this.hostsService.api}/slobs/${signup ? 'signup' : 'login'}?${query}`;
 
     this.SET_AUTH_STATE(EAuthProcessState.Loading);
 
@@ -1378,7 +1403,7 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
   }
 
   async startSLMerge(): Promise<EPlatformCallResult> {
-    const authUrl = `https://${this.hostsService.streamlabs}/slobs/merge/${this.apiToken}/streamlabs_account`;
+    const authUrl = `https://${this.hostsService.api}/slobs/merge/${this.apiToken}/streamlabs_account`;
 
     if (!this.isLoggedIn) {
       throw new Error('Account merging can only be performed while logged in');
@@ -1431,82 +1456,89 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
    */
   async startAuth(
     platform: TPlatform,
-    mode: 'internal' | 'external',
+    mode?: 'internal' | 'external',
     merge = false,
     scope = false,
   ): Promise<EPlatformCallResult> {
-    const service = getPlatformService(platform);
-    const authUrl = merge ? service.mergeUrl : service.authUrl;
+    if (!canLinkPlatform(platform)) return EPlatformCallResult.Error;
 
-    if (merge && !this.isLoggedIn && !this.views.isPartialSLAuth) {
-      throw new Error('Account merging can only be performed while logged in');
+    // The user is in their browser now. The buttons stay usable, clicking again starts over.
+    this.SET_AUTH_STATE(EAuthProcessState.Idle);
+
+    let account: IPlatformAuth | null;
+    try {
+      account = await this.platformAuthService.link(platform);
+    } catch (e: unknown) {
+      console.error('Could not link', platform, e);
+      return EPlatformCallResult.Error;
     }
+    if (!account) return EPlatformCallResult.Cancelled;
 
-    // HACK: faking instagram login
-    if (platform === 'instagram') {
-      const auth = {
-        widgetToken: '',
-        apiToken: '',
-        primaryPlatform: 'instagram' as TPlatform,
-        platforms: {
-          instagram: {
-            type: 'instagram' as TPlatform,
-            // HACK: faking instagram username
-            username: 'linked',
-            token: '',
-            id: 'instagram',
-          },
-        },
-        hasRelogged: true,
-      };
+    this.SET_IS_RELOG(false);
+    Utils.getMainWindow()?.show();
 
-      this.UPDATE_PLATFORM(
-        (auth.platforms as Record<TPlatform, IPlatformAuth>)[auth.primaryPlatform],
-      );
+    if (this.isLoggedIn) {
+      this.UPDATE_PLATFORM(account);
+      this.platformAuthUpdated.next(platform);
       return EPlatformCallResult.Success;
     }
 
+    // The first linked platform. Ensure we are starting with fresh stream settings.
     this.SET_AUTH_STATE(EAuthProcessState.Loading);
-    const onWindowShow = () =>
-      this.SET_AUTH_STATE(
-        mode === 'internal' ? EAuthProcessState.InProgress : EAuthProcessState.Idle,
-      );
-    const onWindowClose = () => this.SET_AUTH_STATE(EAuthProcessState.Idle);
-
-    const auth = await this.authModule.startPkceAuth(
-      authUrl,
-      onWindowShow,
-      onWindowClose,
-      merge,
-      mode === 'external',
-      service.authWindowOptions,
-    );
-
-    this.SET_AUTH_STATE(EAuthProcessState.Loading);
-    this.SET_IS_RELOG(false);
-
-    let result: EPlatformCallResult;
-
-    if (!merge && !scope) {
-      // Ensure we are starting with fresh stream settings
-      this.streamSettingsService.resetStreamSettings();
-
-      result = await this.login(service, auth);
-    } else {
-      if (auth) {
-        const linkedPlatform = auth.platforms[auth.primaryPlatform];
-        this.UPDATE_PLATFORM(linkedPlatform);
-        this.platformAuthUpdated.next(linkedPlatform.type);
-        result = EPlatformCallResult.Success;
-      } else {
-        // Auth failed (e.g. the backend rejected the account), don't continue the
-        // login with stale auth state
-        result = EPlatformCallResult.Error;
-      }
-    }
-
+    this.streamSettingsService.resetStreamSettings();
+    const result = await this.login(getPlatformService(platform), {
+      // Nothing uses it as a token, but being logged in means having one
+      widgetToken: 'local',
+      apiToken: '',
+      primaryPlatform: platform,
+      platforms: { [platform]: account },
+      partition: `persist:${uuid()}`,
+      hasRelogged: true,
+    });
     this.SET_AUTH_STATE(EAuthProcessState.Idle);
-    return result;
+    return result ?? EPlatformCallResult.Success;
+  }
+
+  /**
+   * Gets a new access token for a linked platform
+   * @remark If the platform no longer accepts the link, the user is asked to connect it again.
+   */
+  async refreshPlatformToken(platform: TLinkablePlatform) {
+    try {
+      const token = await this.platformAuthService.refresh(platform);
+      if (this.state.auth?.platforms[platform]) this.updatePlatformToken(platform, token);
+    } catch (e: unknown) {
+      const status = (e as { status?: number }).status;
+      if (status === 400 || status === 401) {
+        this.notificationsService.push({
+          type: ENotificationType.WARNING,
+          lifeTime: -1,
+          message: $t('Your %{platform} account needs to be connected again. Click to do that.', {
+            platform: platformLabels(platform),
+          }),
+          action: this.jsonrpcService.createRequest(
+            Service.getResourceId(this.settingsService),
+            'showSettings',
+            'Stream',
+          ),
+        });
+      }
+      throw e;
+    }
+  }
+
+  async unlinkPlatform(platform: TPlatform) {
+    if (!this.state.auth?.platforms[platform]) return;
+
+    if (platform === 'twitch' || platform === 'youtube') this.platformAuthService.forget(platform);
+
+    if (platform === this.state.auth.primaryPlatform) {
+      const next = this.views.linkedStreamingPlatforms.find(other => other !== platform);
+      if (!next) return this.logOut();
+      this.setPrimaryPlatform(next);
+    }
+    this.UNLINK_PLATFORM(platform);
+    this.platformAuthUpdated.next(platform);
   }
 
   updatePlatformToken(platform: TPlatform, token: string) {

@@ -21,7 +21,7 @@ type TInspectableSource = TSourceType | WidgetType | 'streamlabel' | 'app_source
  */
 export class SourceShowcaseController {
   store = initStore({
-    inspectedSource: (Services.UserService.views.isLoggedIn
+    inspectedSource: (Services.UserService.hasCloud
       ? 'AlertBox'
       : 'ffmpeg_source') as TInspectableSource,
     inspectedAppId: '',
@@ -66,6 +66,9 @@ export class SourceShowcaseController {
       // TODO: index
       // @ts-ignore
       this.selectWidget(WidgetType[inspectedSource] as WidgetType);
+    } else if (inspectedSource === 'mediasoupconnector') {
+      // Guests get their own source when they are let in
+      this.sourcesService.showGuestCamProperties();
     } else if (inspectedSource === 'streamlabel') {
       this.selectStreamlabel();
     } else if (inspectedSource === 'replay') {

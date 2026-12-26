@@ -1,12 +1,8 @@
 name: 'Frontend Tests'
 
+# Needs self-hosted Windows machines ('desktop-frontend') that this project does not have, so a
+# pull request would wait for them forever. windows-installer.yml checks pull requests instead.
 on:
-  push:
-    branches: [staging, master]
-  # No `branches` filter: stacked PRs are based on another PR's branch, and the top of a
-  # stack must run this workflow since its parents skip the frontend tests.
-  pull_request:
-    types: [synchronize, opened, reopened]
   workflow_dispatch:
 
 defaults:

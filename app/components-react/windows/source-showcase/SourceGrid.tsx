@@ -13,7 +13,6 @@ import { byOS, OS } from 'util/operating-systems';
 import { $t, I18nService } from 'services/i18n';
 import SourceTag from './SourceTag';
 import { useSourceShowcaseSettings } from './useSourceShowcase';
-import { EAvailableFeatures } from 'services/incremental-rollout';
 import { useRealmObject } from 'components-react/hooks/realm';
 import styles from './SourceGrid.m.less';
 
@@ -24,7 +23,7 @@ export default function SourceGrid(p: { activeTab: string; searchTerm: string })
     ScenesService,
     WindowsService,
     CustomizationService,
-    IncrementalRolloutService,
+    StreamAlertsService,
   } = Services;
 
   // TODO: persistence
@@ -45,7 +44,7 @@ export default function SourceGrid(p: { activeTab: string; searchTerm: string })
   ]);
 
   const { isLoggedIn, linkedPlatforms, primaryPlatform } = useVuex(() => ({
-    isLoggedIn: UserService.views.isLoggedIn,
+    isLoggedIn: UserService.hasCloud,
     linkedPlatforms: UserService.views.linkedPlatforms,
     primaryPlatform: UserService.views.platform?.type,
   }));
@@ -56,7 +55,12 @@ export default function SourceGrid(p: { activeTab: string; searchTerm: string })
   /**
    * These widgets have been deprecated and are being hidden.
    */
-  const DEPRECATED_WIDGETS: WidgetType[] = [WidgetType.SubscriberGoal, WidgetType.GameWidget, WidgetType.SupporterGoal, WidgetType.StarsGoal];
+  const DEPRECATED_WIDGETS: WidgetType[] = [
+    WidgetType.SubscriberGoal,
+    WidgetType.GameWidget,
+    WidgetType.SupporterGoal,
+    WidgetType.StarsGoal,
+  ];
   /**
    * English and languages with logographic writing systems
    * generally have shorter strings so we prevent those cards from wrapping.
@@ -111,6 +115,9 @@ export default function SourceGrid(p: { activeTab: string; searchTerm: string })
       });
 
     // Add Stream Label here as opposed to the DOM as before, still not perfect
+    // Widgets are pages on a studio API that VortexDQ does not have
+    if (!isLoggedIn) return [];
+
     if (isLoggedIn) {
       filtered.push('streamlabel');
     }
@@ -210,19 +217,10 @@ export default function SourceGrid(p: { activeTab: string; searchTerm: string })
   });
 
   const availableSourcesBase = useMemo(() => {
-    const guestCamAvailable =
-      (IncrementalRolloutService.views.featureIsEnabled(EAvailableFeatures.guestCamBeta) ||
-        IncrementalRolloutService.views.featureIsEnabled(EAvailableFeatures.guestCamProduction)) &&
-      UserService.views.isLoggedIn;
-
     const result = SourcesService.getAvailableSourcesTypesList().filter(type => {
       // Freetype on windows is hidden
       if (type.value === 'text_ft2_source' && byOS({ [OS.Windows]: true, [OS.Mac]: false })) {
         return;
-      }
-
-      if (type.value === 'mediasoupconnector' && !guestCamAvailable) {
-        return false;
       }
 
       return !(type.value === 'scene' && ScenesService.views.scenes.length <= 1);
@@ -232,6 +230,10 @@ export default function SourceGrid(p: { activeTab: string; searchTerm: string })
     // FIMXE: get out of our way TS, do not want to add them to TSourceType just yet
     return ([
       ...result,
+      {
+        description: 'Guests',
+        value: 'mediasoupconnector',
+      },
       {
         description: 'Instant Replay',
         value: 'replay',
@@ -294,11 +296,6 @@ export default function SourceGrid(p: { activeTab: string; searchTerm: string })
       return correctKey && availableAppSources.length > 0;
     }
     return correctKey;
-  }
-
-  function handleAuth() {
-    WindowsService.closeChildWindow();
-    UserService.showLogin();
   }
 
   function filterEssential(source: IObsListOption<TSourceType> | string) {
@@ -433,10 +430,12 @@ export default function SourceGrid(p: { activeTab: string; searchTerm: string })
       <>
         {!isLoggedIn ? (
           <Empty
-            description={$t('You must be logged in to use Widgets')}
-            image={$i(`images/sleeping-kevin-${demoMode}.png`)}
+            description={$t('Show follows, subs and chat on your stream')}
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
           >
-            <Button onClick={handleAuth}>{$t('Click here to log in')}</Button>
+            <Button onClick={() => StreamAlertsService.actions.showWindow()}>
+              {$t('Set up alerts and chat')}
+            </Button>
           </Empty>
         ) : (
           list
@@ -478,10 +477,12 @@ export default function SourceGrid(p: { activeTab: string; searchTerm: string })
       <>
         {!isLoggedIn ? (
           <Empty
-            description={$t('You must be logged in to use Widgets')}
-            image={$i(`images/sleeping-kevin-${demoMode}.png`)}
+            description={$t('Show follows, subs and chat on your stream')}
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
           >
-            <Button onClick={handleAuth}>{$t('Click here to log in')}</Button>
+            <Button onClick={() => StreamAlertsService.actions.showWindow()}>
+              {$t('Set up alerts and chat')}
+            </Button>
           </Empty>
         ) : (
           <Collapse

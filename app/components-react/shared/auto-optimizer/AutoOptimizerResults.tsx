@@ -7,8 +7,7 @@ import { IAutoOptimizerPresentationAdvice, IAutoOptimizerPresentationOutput } fr
 import styles from './AutoOptimizer.m.less';
 import { shouldShowPlatformResolutionLimit } from './presentation';
 
-const ULTRAWIDE_GUIDE_URL =
-  'https://streamlabs.com/content-hub/post/how-to-stream-with-an-ultrawide-monitor';
+const ULTRAWIDE_GUIDE_URL = 'https://vortexdq.com/products/studio/';
 
 function settingsKey(output: IAutoOptimizerPresentationOutput) {
   return [

@@ -233,14 +233,14 @@ export class SponsorBannerModule extends WidgetModule<ISponsorBannerState> {
         placement_1_images: data.settings.image_1_href.map((href: string, i: number) => {
           const subbedHref =
             href === '/imgs/streamlabs.png'
-              ? 'https://cdn.streamlabs.com/static/imgs/logos/logo.png'
+              ? 'https://vortexdq.com/studio/assets/static/imgs/logos/logo.png'
               : href;
           return { href: subbedHref, duration: data.settings.placement1_durations[i] };
         }),
         placement_2_images: data.settings.image_2_href.map((href: string, i: number) => {
           const subbedHref =
             href === '/imgs/streamlabs.png'
-              ? 'https://cdn.streamlabs.com/static/imgs/logos/logo.png'
+              ? 'https://vortexdq.com/studio/assets/static/imgs/logos/logo.png'
               : href;
           return { href: subbedHref, duration: data.settings.placement2_durations[i] };
         }),

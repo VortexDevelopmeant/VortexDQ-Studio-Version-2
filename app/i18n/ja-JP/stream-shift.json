@@ -6,7 +6,7 @@
   "Stream successfully switched": "ストリームが正しく切り替えられました",
   "Stream Shift cannot be used with Dual Output": "Stream Shift はデュアル出力と併用できません",
   "Your stream has been successfully switched to VortexDQ Studio. Enjoy your stream!": "ストリームが VortexDQ Studio に正常に切り替えられました。ストリームをお楽しみください！",
-  "Your stream has been successfully switched to Streamlabs Mobile. Enjoy your stream!": "ストリームが Streamlabs Mobile に正常に切り替えられました。ストリームをお楽しみください！",
+  "Your stream has been successfully switched to VortexDQ Mobile. Enjoy your stream!": "ストリームが VortexDQ Mobile に正常に切り替えられました。ストリームをお楽しみください！",
   "Your stream has been switched to VortexDQ Studio from another device. Enjoy your stream!": "ストリームが他のデバイスから VortexDQ Studio に切り替えられました。ストリームをお楽しみください！",
   "Switch to VortexDQ Studio": "VortexDQ Studio に切り替える",
   "Upgrade to Ultra to switch streams between devices.": "Ultra にアップグレードすると、デバイス間でストリームを切り替えられます。",

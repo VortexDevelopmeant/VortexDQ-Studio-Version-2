@@ -4,7 +4,7 @@
       {{ $t('Image URL') }}
       <text-input
         v-model="url"
-        :metadata="{ placeholder: `${$t('Example')}: https://yoururl.com/image/Streamlabs` }"
+        :metadata="{ placeholder: `${$t('Example')}: https://yoururl.com/image/VortexDQ` }"
       />
       <button class="button button--action" @click="uploadUrl">{{ $t('Submit') }}</button>
     </div>

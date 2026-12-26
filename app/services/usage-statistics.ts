@@ -138,7 +138,6 @@ export class UsageStatisticsService extends Service {
   installerId: string;
   version = Utils.env.SLOBS_VERSION;
 
-  private analyticsEvents: IAnalyticsEvent[] = [];
   private refl: string = '';
   private event: TAnalyticsEvent | null = null;
 
@@ -146,11 +145,6 @@ export class UsageStatisticsService extends Service {
 
   init() {
     this.loadInstallerId();
-    this.throttledSendAnalytics = throttle(this.sendAnalytics, 30 * 1000);
-
-    setInterval(() => {
-      this.recordAnalyticsEvent('Heartbeat', { bundle: SLOBS_BUNDLE_ID });
-    }, 10 * 60 * 1000);
 
     this.ultraSubscription.subscribe(() => {
       if (this.refl === '') {
@@ -193,72 +187,19 @@ export class UsageStatisticsService extends Service {
   }
 
   /**
-   * Record a usage event on our server.
+   * Called throughout the app when a feature is used. Nothing is sent or stored.
    * @param event the event type to record
    * @param metadata arbitrary data to store with the event (must be serializable)
    */
   recordEvent(event: TUsageEvent, metadata: object = {}) {
-    if (!this.isProduction) return;
-
-    let headers = new Headers();
-    headers.append('Content-Type', 'application/json');
-
-    // Don't check logged in because login may not be verified at this point
-    if (this.userService.state.auth && this.userService.state.auth.primaryPlatform) {
-      // TODO: index
-      // @ts-ignore
-      metadata['platform'] = this.userService.state.auth.primaryPlatform;
-    }
-
-    // TODO: index
-    // @ts-ignore
-    metadata['os'] = process.platform;
-
-    const bodyData: IUsageApiData = {
-      event,
-      slobs_user_id: this.userService.getLocalUserId(),
-      version: this.version,
-      data: JSON.stringify(metadata),
-    };
-
-    if (this.userService.state.auth && this.userService.state.auth.apiToken) {
-      headers = authorizedHeaders(this.userService.apiToken, headers);
-    }
-
-    if (this.installerId) {
-      bodyData.installer_id = this.installerId;
-    }
-
-    const request = new Request(`https://${this.hostsService.streamlabs}/api/v5/slobs/log`, {
-      headers,
-      method: 'POST',
-      body: JSON.stringify(bodyData),
-    });
-
-    return fetch(request);
+    // VortexDQ Studio does not collect usage data
   }
 
   /**
-   * Record event for the analytics DB
+   * Called throughout the app for finer grained events. Nothing is sent or stored.
    */
   recordAnalyticsEvent(event: TAnalyticsEvent, value: any) {
-    if (!this.isProduction) return;
-
-    const analyticsEvent: IAnalyticsEvent = {
-      event,
-      value,
-      product: 'SLOBS',
-      version: this.version,
-      count: 1,
-      uuid: this.userService.getLocalUserId(),
-      time: new Date(),
-      testGroup: this.userService.isAlphaGroup ? 'A' : 'B',
-    };
-
-    if (this.userService.state.userId) analyticsEvent.userId = this.userService.state.userId;
-
-    this.analyticsEvents.push(analyticsEvent);
-    this.throttledSendAnalytics();
+    // VortexDQ Studio does not collect usage data
   }
 
   /**
@@ -285,25 +226,10 @@ export class UsageStatisticsService extends Service {
   }
 
   /**
-   * Should be called on shutdown to flush all events in the pipeline
+   * Called on shutdown
    */
   async flushEvents(signal?: AbortSignal) {
-    // Correctly handle unsubscribing to prevent memory leaks
     this.ultraSubscription.unsubscribe();
-
-    this.session.endTime = new Date();
-
-    const session = {
-      ...this.session,
-      // Convert features to an array for persistence for better querying
-      features: Object.keys(this.session.features),
-      isPrime: this.userService.state.isPrime,
-    };
-
-    this.recordAnalyticsEvent('Session', session);
-
-    // Unthrottled version
-    await this.sendAnalytics(signal);
   }
 
   // We can't fetch this before app startup like the rest of sysInfo since it
@@ -349,31 +275,4 @@ export class UsageStatisticsService extends Service {
   recordFeatureUsage(feature: string) {
     this.session.features[feature] = true;
   }
-
-  /**
-   * Should not be called directly except during shutdown.
-   */
-  private async sendAnalytics(signal?: AbortSignal) {
-    if (!this.analyticsEvents.length) return;
-
-    const data = { analyticsTokens: [...this.analyticsEvents] };
-    const headers = authorizedHeaders(this.userService.apiToken);
-    headers.append('Content-Type', 'application/json');
-
-    this.analyticsEvents.length = 0;
-
-    const request = new Request(`https://${this.hostsService.analitycs}/slobs/data/ping`, {
-      headers,
-      method: 'post',
-      body: JSON.stringify(data || {}),
-    });
-    await fetch(request, { signal })
-      .then(handleResponse)
-      .catch((e: unknown) => {
-        console.error('Error sending analytics events', e);
-        if (signal) throw e;
-      });
-  }
-
-  private throttledSendAnalytics: () => void;
 }

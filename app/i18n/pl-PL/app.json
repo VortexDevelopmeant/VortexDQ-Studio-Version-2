@@ -5,11 +5,11 @@
   "VortexDQ Studio needs additional permissions. Grant permissions in the pop-up dialogs to continue.": "VortexDQ Studio wymaga dodatkowych uprawnień. Nadaj uprawnienia w wyskakujących oknach dialogowych, aby kontynuować.",
   "Microphone": "Mikrofon",
   "Webcam": "Kamera internetowa",
-  "You've merged a Streamlabs ID to your account, please log back in to ensure you have the right credentials.": "Połączono Streamlabs ID ze swoim kontem, zaloguj się ponownie, aby upewnić się, że masz właściwe dane uwierzytelniające.",
+  "You've merged a VortexDQ account to your account, please log back in to ensure you have the right credentials.": "Połączono VortexDQ account ze swoim kontem, zaloguj się ponownie, aby upewnić się, że masz właściwe dane uwierzytelniające.",
   "Enable Live Streaming?": "Włączyć strumieniową transmisję na żywo?",
   "VortexDQ Studio is currently in recording mode, which hides live streaming features. Would you like to enable live streaming features? You can disable them again in General settings.": "VortexDQ Studio jest obecnie w trybie nagrywania, który ukrywa funkcje transmisji na żywo. Czy chcesz włączyć funkcje live streamingu? Możesz je ponownie wyłączyć w ustawieniach ogólnych.",
   "Enable Streaming": "Włącz streaming",
-  "This account is already linked to another Streamlabs Account. Please use a different account.": "To konto jest już połączone z innym kontem Streamlabs. Użyj innego konta.",
+  "This account is already linked to another VortexDQ account. Please use a different account.": "To konto jest już połączone z innym kontem VortexDQ. Użyj innego konta.",
   "Successfully unlinked account": "Pomyślnie odłączono konto",
   "Successfully merged account": "Pomyślnie połączono konto",
   "Account merge error": "Błąd łączenia kont",
@@ -22,6 +22,6 @@
   "Authentication Error": "Błąd uwierzytelniania",
   "Diagnostic Report Uploaded Successfully": "Przesyłanie raportu diagnostycznego powiodło się",
   "Copy Report ID": "Skopiuj identyfikator raportu",
-  "The diagnostic report was securely uploaded, and the Report ID below has been copied to your clipboard. Please provide the Report ID to the Streamlabs Streamer Success Team.": "Przesyłanie raportu diagnostycznego powiodło się, a poniższy identyfikator raportu został skopiowany do schowka. Wyślij ten identyfikator raportu do zespołu Streamlabs Streamer Success.",
+  "The diagnostic report was securely uploaded, and the Report ID below has been copied to your clipboard. Please provide the Report ID to the VortexDQ support team.": "Przesyłanie raportu diagnostycznego powiodło się, a poniższy identyfikator raportu został skopiowany do schowka. Wyślij ten identyfikator raportu do zespołu VortexDQ support.",
   "Unknown %{platform} error": "Unknown %{platform} error"
 }

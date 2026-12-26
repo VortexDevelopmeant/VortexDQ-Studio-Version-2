@@ -127,9 +127,7 @@ export default function ClipsView({
   }, []);
 
   function shareFeedback() {
-    remote.shell.openExternal(
-      'https://support.streamlabs.com/hc/en-us/requests/new?ticket_form_id=31967205905051',
-    );
+    remote.shell.openExternal('https://vortexdq.com/support');
   }
 
   function renderClips() {

@@ -87,7 +87,7 @@ export class TwitterService extends PersistentStatefulService<ITwitterServiceSta
     const token = this.userService.apiToken;
     const locale = this.i18nService.state.locale;
 
-    return `https://${this.hostsService.streamlabs}/slobs/twitter/link?oauth_token=${token}&l=${locale}`;
+    return `https://${this.hostsService.api}/slobs/twitter/link?oauth_token=${token}&l=${locale}`;
   }
 
   async getTwitterStatus() {
@@ -97,7 +97,7 @@ export class TwitterService extends PersistentStatefulService<ITwitterServiceSta
 
   async unlinkTwitter() {
     this.RESET_TWITTER_STATUS();
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/twitter/unlink`;
     const headers = authorizedHeaders(this.userService.apiToken);
     const request = new Request(url, { headers });
@@ -111,7 +111,7 @@ export class TwitterService extends PersistentStatefulService<ITwitterServiceSta
   }
 
   async fetchTwitterStatus() {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/twitter/status`;
     const headers = authorizedHeaders(this.userService.apiToken);
     const request = new Request(url, { headers });

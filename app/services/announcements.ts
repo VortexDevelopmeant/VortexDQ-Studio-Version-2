@@ -132,14 +132,14 @@ export class AnnouncementsService extends Service {
 
   init() {
     super.init();
-    this.userService.userLogin.subscribe(() => {
+    this.userService.cloudLogin.subscribe(() => {
       this.fetchLatestNews();
       this.getBanner();
     });
 
     // Open product updates modal once loading is finished
     const sub = this.appService.loadingChanged.subscribe(() => {
-      if (this.appService.state.loading || !this.userService.isLoggedIn) return;
+      if (this.appService.state.loading || !this.userService.hasCloud) return;
       this.getProductUpdates();
       // NOTE: this is generally not a good pattern for subscriptions but we don't have a better
       // way to detect when the app first finishes loading
@@ -372,7 +372,7 @@ export class AnnouncementsService extends Service {
   }
 
   private formRequest(endpoint: string, options: any = {}) {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const headers = authorizedHeaders(this.userService.apiToken, options.headers);
     const url = `https://${host}/${endpoint}`;
     return new Request(url, { ...options, headers });

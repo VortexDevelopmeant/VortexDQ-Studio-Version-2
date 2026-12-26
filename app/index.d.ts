@@ -7,6 +7,9 @@ declare const SLOBS_BUNDLE_ID: string;
 declare const SLD_SENTRY_BACKEND_SERVER_URL: string;
 declare const SLD_SENTRY_FRONTEND_DSN: string;
 declare const SLD_SENTRY_BACKEND_SERVER_PREVIEW_URL: string;
+declare const VORTEXDQ_TWITCH_CLIENT_ID: string;
+declare const VORTEXDQ_GOOGLE_CLIENT_ID: string;
+declare const VORTEXDQ_GOOGLE_CLIENT_SECRET: string;
 
 interface Dictionary<TItemType> {
   [key: string]: TItemType;

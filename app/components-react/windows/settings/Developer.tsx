@@ -272,7 +272,7 @@ function AppPlatformDeveloperSettings() {
     appToken: metadata.text({
       label: $t('App Token'),
       tooltip: $t(
-        'This token allows you app to authenticate with the Streamlabs API. Visit platform.streamlabs.com to create a developer account and get a test app token.',
+        'This token allows you app to authenticate with the VortexDQ API. Visit vortexdq.com to create a developer account and get a test app token.',
       ),
     }),
   };
@@ -295,7 +295,7 @@ function AppPlatformDeveloperSettings() {
     } catch (e: unknown) {
       setError(
         $t(
-          'There was an error loading this app, please try again or contact the Streamlabs development team for assistance.',
+          'There was an error loading this app, please try again or contact the VortexDQ development team for assistance.',
         ),
       );
     }
@@ -313,7 +313,7 @@ function AppPlatformDeveloperSettings() {
     } catch (e: unknown) {
       setError(
         $t(
-          'There was an error loading this app, please try again or contact the Streamlabs development team for assistance.',
+          'There was an error loading this app, please try again or contact the VortexDQ development team for assistance.',
         ),
       );
     }

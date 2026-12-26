@@ -162,6 +162,6 @@ export class FontLibraryService extends Service {
 
   // Create an s3 font library url from a filename
   private libraryUrl(file: string) {
-    return `https://d1g6eog1uhe0xm.cloudfront.net/fonts/${file}`;
+    return `https://vortexdq.com/studio/assets/fonts/${file}`;
   }
 }

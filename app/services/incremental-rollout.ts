@@ -82,8 +82,11 @@ export class IncrementalRolloutService extends StatefulService<IIncrementalRollo
   }
 
   fetchAvailableFeatures() {
-    if (this.userService.isLoggedIn) {
-      const host = this.hostsService.streamlabs;
+    // There is no list to wait for
+    if (!this.userService.hasCloud) this.featuresReadyResolve();
+
+    if (this.userService.hasCloud) {
+      const host = this.hostsService.api;
       const url = `https://${host}/api/v5/slobs/available-features`;
       const headers = authorizedHeaders(this.userService.apiToken);
       const request = new Request(url, { headers });

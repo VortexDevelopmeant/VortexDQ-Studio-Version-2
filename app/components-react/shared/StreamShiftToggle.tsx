@@ -141,9 +141,7 @@ function StreamShiftTooltip() {
   }, [isPrime, isPatreonEnabled, isDualOutputMode, forceStreamShiftToggleEnabled]);
 
   function handleTooltipClick() {
-    shell.openExternal(
-      'https://streamlabs.com/content-hub/post/how-to-use-streamlabs-stream-shift',
-    );
+    shell.openExternal('https://vortexdq.com/products/studio/');
   }
 
   return showTextTooltip ? (

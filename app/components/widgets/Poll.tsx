@@ -14,7 +14,6 @@ import { $t } from 'services/i18n';
 export default class Poll extends WidgetSettings<IPollData, PollService> {
   UserService = Services.UserService;
   TwitchService = Services.TwitchService;
-  OnboardingService = Services.OnboardingService;
   WindowsService = Services.WindowsService;
 
   get hasPollScopes() {
@@ -40,7 +39,7 @@ export default class Poll extends WidgetSettings<IPollData, PollService> {
   }
 
   reauth() {
-    this.OnboardingService.actions.start({ isLogin: true });
+    this.UserService.actions.showLogin();
     this.WindowsService.closeChildWindow();
   }
 

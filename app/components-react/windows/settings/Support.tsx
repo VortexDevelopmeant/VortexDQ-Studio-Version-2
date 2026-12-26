@@ -1,11 +1,10 @@
 import * as remote from '@electron/remote';
-import { Button, Input, message } from 'antd';
+import { Button, message } from 'antd';
 import cx from 'classnames';
 import React, { useMemo, useState } from 'react';
 import { getOS, OS } from 'util/operating-systems';
 import { $t } from '../../../services/i18n';
 import { useVuex } from '../../hooks';
-import { alertAsync } from '../../modals';
 import { Services } from '../../service-provider';
 import { SwitchInput } from '../../shared/inputs';
 import { ObsSettingsSection } from './ObsSettings';
@@ -61,10 +60,7 @@ function SupportLinks(p: { inline?: boolean; links: TSupportLink[] }) {
 }
 
 function QuickfixSection() {
-  const { AutoOptimizerService, UserService } = Services;
-  const { isPrime } = useVuex(() => ({
-    isPrime: UserService.views.isPrime,
-  }));
+  const { AutoOptimizerService } = Services;
 
   async function runAutoOptimizer() {
     try {
@@ -93,27 +89,6 @@ function QuickfixSection() {
   return (
     <ObsSettingsSection title={$t('Fix common issues')} style={{ marginBottom: 20 }}>
       <div className={styles.quickfixGroups}>
-        {!isPrime && (
-          <div className={styles.quickfixGroup}>
-            <h3>{$t('Restore Ultra benefits')}</h3>
-            <p>
-              {$t(
-                'If you subscribed on web, you may need to restore your Ultra membership on desktop.',
-              )}
-            </p>
-            <SupportLinks
-              links={[
-                {
-                  label: $t('Restore Ultra'),
-                  icon: 'icon-ultra',
-                  className: styles.restoreUltra,
-                  onClick: () => UserService.actions.startSLAuth(),
-                },
-              ]}
-            />
-          </div>
-        )}
-
         <div className={styles.quickfixGroup}>
           <h3>{$t('Optimize your stream settings')}</h3>
           <p>{$t('Optimize your stream quality with settings that fit your hardware.')}</p>
@@ -126,8 +101,7 @@ function QuickfixSection() {
               },
               {
                 label: $t('Stream Settings Guide'),
-                href:
-                  'https://streamlabs.com/content-hub/post/how-to-optimize-your-settings-for-streamlabs-desktop',
+                href: 'https://vortexdq.com/products/studio/',
               },
             ]}
           />
@@ -140,8 +114,7 @@ function QuickfixSection() {
             links={[
               {
                 label: $t('Game Settings Guide'),
-                href:
-                  'https://streamlabs.com/content-hub/post/how-to-optimize-game-settings-for-live-streaming',
+                href: 'https://vortexdq.com/products/studio/',
               },
             ]}
           />
@@ -152,7 +125,7 @@ function QuickfixSection() {
 }
 
 function ImportSection() {
-  const { HostsService, OnboardingService, UrlService, WindowsService } = Services;
+  const { OnboardingService, WindowsService } = Services;
   const { obsImported } = useVuex(() => ({
     obsImported: OnboardingService.state.importedFrom === 'obs',
   }));
@@ -191,23 +164,6 @@ function ImportSection() {
             links={[{ label: $t('OBS Import'), icon: 'icon-download', onClick: importFromObs }]}
           />
         )}
-
-        <h3>{$t('Streamelements Importer')}</h3>
-        <p>
-          {$t(
-            'Import your Streamelements overlays, widgets, tip settings, chatbot settings, and loyalty points.',
-          )}
-        </p>
-        <SupportLinks
-          inline
-          links={[
-            {
-              label: $t('Streamelements Import'),
-              icon: 'icon-download',
-              href: `${UrlService.protocol}${HostsService.streamlabs}/dashboard#/import/streamelements`,
-            },
-          ]}
-        />
       </div>
     </ObsSettingsSection>
   );
@@ -225,12 +181,12 @@ function ContactUsSection() {
         links={[
           {
             label: $t('Submit a ticket'),
-            href: 'https://support.streamlabs.com/hc/en-us/requests/new?ticket_form_id=473667',
+            href: 'https://vortexdq.com/support',
           },
           {
             label: $t('Community Discord'),
             icon: 'icon-discord',
-            href: 'https://discord.gg/stream',
+            href: 'https://discord.gg/TbkEnYmDaN',
           },
         ]}
       />
@@ -239,81 +195,23 @@ function ContactUsSection() {
 }
 
 function ReportingSection() {
-  const { DiagnosticsService, AppService, CacheUploaderService, CustomizationService } = Services;
-  const [uploading, setUploading] = useState(false);
-  const [cacheUploading, setCacheUploading] = useState(false);
+  const { DiagnosticsService, AppService, CustomizationService } = Services;
+  const [saving, setSaving] = useState(false);
 
-  function uploadReport() {
-    setUploading(true);
-    DiagnosticsService.actions.return
-      .uploadReport()
-      .then(r => {
-        remote.clipboard.writeText(r.report_code);
-        alertAsync({
-          icon: (
-            <i className={cx('icon-check', styles.diagnosticIcon, styles.diagnosticIconSuccess)} />
-          ),
-          width: 550,
-          getContainer: '#mainWrapper',
-          className: 'react',
-          title: $t('Diagnostic Report Uploaded Successfully'),
-          content: (
-            <div>
-              {$t(
-                'The diagnostic report was securely uploaded, and the Report ID below has been copied to your clipboard. Please provide the Report ID to the Streamlabs Streamer Success Team.',
-              )}
-              {/* Plain antd Input: Modal.confirm renders outside any Form, and TextInput's
-                  Form.Item wrapper would replace the value with the missing form's undefined */}
-              <Input
-                readOnly
-                style={{ marginTop: 20 }}
-                value={r.report_code}
-                addonAfter={
-                  <Button onClick={() => remote.clipboard.writeText(r.report_code)}>
-                    {$t('Copy')}
-                  </Button>
-                }
-              />
-            </div>
-          ),
-        });
-      })
-      .catch(e => {
-        console.error('Error generating diagnostic report', e);
-        alertAsync({
-          icon: (
-            <i className={cx('icon-error', styles.diagnosticIcon, styles.diagnosticIconError)} />
-          ),
-          getContainer: '#mainWrapper',
-          className: 'react',
-          title: $t('Error Uploading Diagnostic Report'),
-          content: $t(
-            'There was an error uploading the diagnostic report. Please try again, and let the Streamlabs Streamer Success team know if the issue persists.',
-          ),
-        });
-      })
-      .finally(() => setUploading(false));
+  async function saveReport() {
+    setSaving(true);
+    try {
+      remote.shell.showItemInFolder(await DiagnosticsService.actions.return.saveReport());
+    } catch (e: unknown) {
+      console.error('Error generating diagnostic report', e);
+      message.error($t('The diagnostic report could not be saved.'));
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function showCacheDir() {
     await remote.shell.openPath(AppService.appDataDirectory);
-  }
-
-  async function uploadCacheDir() {
-    if (cacheUploading) return;
-    setCacheUploading(true);
-    try {
-      const file = await CacheUploaderService.uploadCache();
-      remote.clipboard.writeText(file);
-      alert(
-        $t(
-          'Your cache directory has been successfully uploaded.  The file name %{file} has been copied to your clipboard.',
-          { file },
-        ),
-      );
-    } finally {
-      setCacheUploading(false);
-    }
   }
 
   const { enableCrashDumps } = useVuex(() => ({
@@ -340,57 +238,41 @@ function ReportingSection() {
     <ObsSettingsSection title={$t('Reporting')}>
       <p>
         {$t(
-          'The diagnostic report is an automatically generated report that contains information about your system and configuration. Clicking the upload button below will generate and securely transmit a diagnostic report to the Streamlabs team.',
+          'The diagnostic report contains information about your system and settings. It is saved on this computer and only sent if you attach it to a support ticket.',
         )}
       </p>
-      {useMemo(
-        () => (
-          <SupportLinks
-            links={[
-              {
-                label: $t('Upload Diagnostic Report'),
-                icon: uploading ? 'fa fa-spinner fa-pulse' : 'fa fa-upload',
-                disabled: uploading,
-                onClick: uploadReport,
-              },
-            ]}
-          />
-        ),
-        [uploading],
-      )}
+      <SupportLinks
+        links={[
+          {
+            label: $t('Save Diagnostic Report'),
+            icon: saving ? 'fa fa-spinner fa-pulse' : 'fa fa-download',
+            disabled: saving,
+            onClick: saveReport,
+          },
+        ]}
+      />
 
       <h3>{$t('Cache')}</h3>
       <p>
         {$t(
-          'Deleting your cache directory will cause you to lose some settings. Do not delete your cache directory unless instructed to do so by a Streamlabs staff member.',
+          'Deleting your cache directory will cause you to lose some settings. Do not delete your cache directory unless instructed to do so by a VortexDQ staff member.',
         )}
       </p>
       <p className={styles.cacheWarning}>
         <i className="icon-error" style={{ marginRight: 8 }} />
         {$t(
-          'Do not delete your cache directory unless instructed to do so by a Streamlabs staff member.',
+          'Do not delete your cache directory unless instructed to do so by a VortexDQ staff member.',
         )}
       </p>
-      {useMemo(
-        () => (
-          <SupportLinks
-            links={[
-              {
-                label: $t('Upload Cache to Developers'),
-                icon: cacheUploading ? 'fa fa-spinner fa-spin' : 'fa fa-upload',
-                disabled: cacheUploading,
-                onClick: uploadCacheDir,
-              },
-              {
-                label: $t('Show Cache Directory'),
-                icon: 'icon-view',
-                onClick: showCacheDir,
-              },
-            ]}
-          />
-        ),
-        [cacheUploading],
-      )}
+      <SupportLinks
+        links={[
+          {
+            label: $t('Show Cache Directory'),
+            icon: 'icon-view',
+            onClick: showCacheDir,
+          },
+        ]}
+      />
 
       {CrashReportingSection}
     </ObsSettingsSection>

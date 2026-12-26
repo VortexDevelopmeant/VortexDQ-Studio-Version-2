@@ -15,7 +15,6 @@ import { EStreamingState } from './streaming';
 import Vue from 'vue';
 import { PerformanceService } from './performance';
 import { jfetch } from 'util/requests';
-import { CacheUploaderService } from './cache-uploader';
 import { AudioService } from './audio';
 import { getOS, OS } from 'util/operating-systems';
 import { Source, SourcesService } from './sources';
@@ -155,7 +154,6 @@ export class DiagnosticsService extends PersistentStatefulService<IDiagnosticsSe
   @Inject() sourceFiltersService: SourceFiltersService;
   @Inject() streamingService: StreamingService;
   @Inject() performanceService: PerformanceService;
-  @Inject() cacheUploaderService: CacheUploaderService;
   @Inject() audioService: AudioService;
   @Inject() sourcesService: SourcesService;
   @Inject() videoEncodingOptimizationService: VideoEncodingOptimizationService;
@@ -328,17 +326,15 @@ export class DiagnosticsService extends PersistentStatefulService<IDiagnosticsSe
     return report.join('');
   }
 
-  async uploadReport() {
-    const formData = new FormData();
-    formData.append('content', await this.generateReport());
-
-    return jfetch<{ success: boolean; report_code: string }>(
-      'https://streamlabs.com/api/v6/desktop/reports',
-      {
-        method: 'POST',
-        body: formData,
-      },
-    );
+  /**
+   * Saves a diagnostic report on this computer. It is never sent anywhere by the app: the user
+   * can read it first and attach it to a support ticket.
+   * @returns the path of the report
+   */
+  async saveReport(): Promise<string> {
+    const reportPath = path.join(this.appService.appDataDirectory, 'diagnostic-report.txt');
+    await fs.promises.writeFile(reportPath, await this.generateReport());
+    return reportPath;
   }
 
   private logProblem(problem: string) {
@@ -546,14 +542,10 @@ export class DiagnosticsService extends PersistentStatefulService<IDiagnosticsSe
   }
 
   private async generateTopSection() {
-    // All diagnostic reports include a cache upload
-    const cacheId = await this.cacheUploaderService.uploadCache();
-
     return new Section('VortexDQ Studio Diagnostic Report', {
       Version: Utils.env.SLOBS_VERSION,
       Bundle: SLOBS_BUNDLE_ID,
       Date: new Date().toString(),
-      Cache: cacheId,
     });
   }
 

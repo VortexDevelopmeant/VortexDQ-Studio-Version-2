@@ -35,8 +35,6 @@ interface IOutageNotification {
 }
 
 // Configuration
-const S3_BUCKET = 'streamlabs-obs';
-const S3_KEY = 'outage-notification.json';
 const POLLING_INTERVAL = 5 * 60 * 1000;
 
 @InitAfter('UserService')
@@ -132,6 +130,6 @@ export class OutageNotificationsService extends Service {
   }
 
   private get messageUrl() {
-    return `https://s3-us-west-2.amazonaws.com/${S3_BUCKET}/${S3_KEY}`;
+    return 'https://vortexdq.com/studio/assets/notice.json';
   }
 }

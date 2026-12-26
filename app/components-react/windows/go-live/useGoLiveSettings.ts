@@ -434,9 +434,10 @@ export class GoLiveSettingsModule {
       platform => !this.state.alwaysEnabledPlatforms.includes(platform),
     );
 
-    // Non-Ultra users can only have 2 targets enabled at a time, so if they have more than 2 enabled,
-    // filter out a non-primary platform
-    if (!canEnableRestream && enabledPlatforms.length > 2) {
+    // Without multistreaming there can be one target per output, so if more platforms are
+    // enabled, keep only the primary one
+    const maxPlatforms = this.state.isDualOutputMode ? 2 : 1;
+    if (!canEnableRestream && enabledPlatforms.length > maxPlatforms) {
       /* Find the platform that was set as primary chat to remain enabled,
        * if for some reason we fail to find it default to the last selected platform
        */
@@ -697,7 +698,7 @@ export class GoLiveSettingsModule {
           alertInfo({
             name: 'display-assignment-alert',
             text: $t(
-              'Assign one destination to Horizontal and one to Vertical to go live, or upgrade to Ultra to enable multistreaming.',
+              'Assign at least one destination to Horizontal and one to Vertical to go live.',
             ),
             duration: 2,
           });
@@ -932,6 +933,11 @@ export class GoLiveSettingsModule {
     return Services.RestreamService.views.canEnableRestream;
   }
 
+  /** Whether one output can go to several places */
+  get canMultistream() {
+    return this.isPrime || !!this.isRestreamEnabled;
+  }
+
   get isFacebookGrandfathered() {
     return Services.RestreamService.views.isFacebookGrandfathered;
   }
@@ -1019,7 +1025,8 @@ export class GoLiveSettingsModule {
 
   get disableNonUltraSwitchers() {
     return (
-      !this.isPrime && this.state.enabledPlatforms.length + this.enabledDestinations.length >= 2
+      !this.canMultistream &&
+      this.state.enabledPlatforms.length + this.enabledDestinations.length >= 2
     );
   }
 

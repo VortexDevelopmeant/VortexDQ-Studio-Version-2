@@ -65,7 +65,7 @@ export interface IKevinSupportState {
 }
 
 /**
- * Streamlabs Desktop Support chat ("Kevin"), on the agent API's `/v2` namespace.
+ * VortexDQ Studio Support chat ("Kevin"), on the agent API's `/v2` namespace.
  *
  * Beyond chat, this connection is now how the agent reaches OBS: the server
  * emits `v2:tool.invoke`, we run it against the services layer, and reply with
@@ -131,8 +131,8 @@ export class KevinSupportService extends StatefulService<IKevinSupportState> {
     // attached at that moment, so the server fell back to the plugin — and the
     // rule "Desktop handles approvals whenever connected" silently degraded to
     // "whenever the user happened to open the chat".
-    this.userService.userLogin.subscribe(() => void this.connect());
-    if (this.userService.isLoggedIn) void this.connect();
+    this.userService.cloudLogin.subscribe(() => void this.connect());
+    if (this.userService.hasCloud) void this.connect();
   }
 
   /** Idempotent; concurrent callers share one in-flight connect. */
@@ -150,8 +150,8 @@ export class KevinSupportService extends StatefulService<IKevinSupportState> {
 
   /** Resolves once `v2:ready` lands, not merely once the socket object exists. */
   private async openSocket(): Promise<void> {
-    if (!this.userService.isLoggedIn) {
-      this.SET_ERROR($t('Log in to use Streamlabs Desktop Support.'));
+    if (!this.userService.hasCloud) {
+      this.SET_ERROR($t('Log in to use VortexDQ Studio Support.'));
       return;
     }
 
@@ -332,7 +332,7 @@ export class KevinSupportService extends StatefulService<IKevinSupportState> {
       // why. The generic line is for a socket that never got far enough to say
       // anything, and overwriting with it was how a real reason got lost.
       if (!this.state.error) {
-        this.SET_ERROR($t('Could not connect to Streamlabs Desktop Support. Please try again.'));
+        this.SET_ERROR($t('Could not connect to VortexDQ Studio Support. Please try again.'));
       }
       this.scheduleReconnect();
     }
@@ -346,7 +346,7 @@ export class KevinSupportService extends StatefulService<IKevinSupportState> {
   private scheduleReconnect() {
     if (!this.shouldReconnect) return;
     if (this.reconnectTimeout !== null) return;
-    if (!this.userService.isLoggedIn) return;
+    if (!this.userService.hasCloud) return;
 
     const backoff = Math.min(RECONNECT_BASE_MS * 2 ** this.reconnectAttempts, RECONNECT_MAX_MS);
     const delay = Math.round(backoff * (0.8 + Math.random() * 0.4));

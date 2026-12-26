@@ -70,7 +70,7 @@ const route = (platform: string, ...types: string[]): AlertRoute => ({
 // source of truth for alert routing (STREAM_ALERT_TYPES), evaluation (onAlert) and simulation
 // (first entries = sample platform/type).
 export const ALERT_ROUTES: Record<string, AlertRoute> = {
-  // Streamlabs
+  // VortexDQ
   'streamlabs.donation': route('streamlabs', 'donation'),
   'streamlabs.merch': route('streamlabs', 'merch'),
   'streamlabs.loyalty_store_redemption': route(
@@ -782,7 +782,7 @@ export type ConditionPropsMap = {
   'wardogs.defeat': undefined;
   'wardogs.elimination_count': { elimination_count?: [number, number] };
 
-  // Stream events: Streamlabs
+  // Stream events: VortexDQ
   'streamlabs.donation': AlertProps;
   'streamlabs.merch': AlertProps;
   'streamlabs.loyalty_store_redemption': AlertProps;
@@ -1626,7 +1626,7 @@ const perGameConditions = () =>
     'wardogs.defeat': { label: $t('Defeat'), evaluate: onEvent('defeat') },
     'wardogs.elimination_count': eliminationCount(),
 
-    // Stream events: Streamlabs
+    // Stream events: VortexDQ
     'streamlabs.donation': {
       label: $t('Donation'),
       properties: {
@@ -2042,7 +2042,7 @@ export const GAME_NAMES: Record<string, string> = {
 // Non-game trigger sources (stream events), in picker order; intentionally not part of
 // GAME_NAMES. The key prefix of a stream-event condition type is one of these ids.
 export const STREAM_EVENT_SOURCES: Record<string, string> = {
-  streamlabs: 'Streamlabs',
+  streamlabs: 'VortexDQ',
   twitch: 'Twitch',
   youtube: 'YouTube',
   kick: 'Kick',

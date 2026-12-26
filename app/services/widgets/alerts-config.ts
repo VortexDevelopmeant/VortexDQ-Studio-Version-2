@@ -169,7 +169,7 @@ export function getAlertsConfig(
       name: $t('Merch'),
       type: 'merch',
       tooltip: $t('Plays an alert when a viewer buys your merch'),
-      tooltipLink: 'https://streamlabs.com/dashboard#/merchadmin',
+      tooltipLink: 'https://vortexdq.com/dashboard',
     },
 
     subscriber: {

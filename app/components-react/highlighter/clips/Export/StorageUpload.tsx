@@ -70,7 +70,7 @@ export default function StorageUpload(p: { onClose: () => void; platform: EUploa
         closable={true}
         destroyOnClose={true}
         footer={null}
-        title={$t('Sign in with Streamlabs ID')}
+        title={$t('Sign in with VortexDQ account')}
         width={400}
       >
         <GetSLID onLogin={uploadStorage} />
@@ -110,7 +110,7 @@ export default function StorageUpload(p: { onClose: () => void; platform: EUploa
 }
 
 export function GetSLID(p: { onLogin?: () => void }) {
-  const { UserService, OnboardingService } = Services;
+  const { UserService } = Services;
 
   async function clickLink(signup?: boolean) {
     let resp: EPlatformCallResult;
@@ -126,23 +126,23 @@ export function GetSLID(p: { onLogin?: () => void }) {
     if (platform) {
       UserService.actions.setPrimaryPlatform(platform);
     } else {
-      OnboardingService.actions.start({ isLogin: true });
+      UserService.actions.showLogin();
     }
     if (p.onLogin) p.onLogin();
   }
 
   return (
     <div className={styles.crossclipContainer}>
-      <h2 className={styles.signUpTitle}>{$t('This feature requires a Streamlabs ID')}</h2>
+      <h2 className={styles.signUpTitle}>{$t('This feature requires a VortexDQ account')}</h2>
       <button
         className="button button--action"
         style={{ width: '300px', margin: '32px' }}
         onClick={() => clickLink(true)}
       >
-        {$t('Sign up for Streamlabs ID')}
+        {$t('Sign up for VortexDQ account')}
       </button>
       <span className={styles.login}>
-        <Translate message="Already have a Streamlabs ID? <link>Login</link>">
+        <Translate message="Already have a VortexDQ account? <link>Login</link>">
           <a slot="link" onClick={() => clickLink()} />
         </Translate>
       </span>

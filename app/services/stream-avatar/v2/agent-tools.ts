@@ -107,8 +107,7 @@ const MIC_PRESETS: Record<string, MicFilter[]> = {
 };
 
 /** The ticket form Settings > Get Support links to (`Support.tsx`). */
-const SUPPORT_TICKET_URL =
-  'https://support.streamlabs.com/hc/en-us/requests/new?ticket_form_id=473667';
+const SUPPORT_TICKET_URL = 'https://vortexdq.com/support';
 
 /**
  * Coarse buckets for the `tool_executed` analytics event, so a chart can say
@@ -372,13 +371,7 @@ export class AgentToolsService extends Service {
       },
 
       diagnostics_report: async () => {
-        const report = await this.diagnosticsService.uploadReport();
-        if (!report?.report_code) {
-          throw new Error(
-            'The diagnostic report did not upload. Ask them to try again in a moment.',
-          );
-        }
-        return { reportCode: report.report_code };
+        return { savedTo: await this.diagnosticsService.saveReport() };
       },
 
       support_open_ticket: async () => {

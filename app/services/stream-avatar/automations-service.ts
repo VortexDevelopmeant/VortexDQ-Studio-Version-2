@@ -71,11 +71,11 @@ export class AutomationsService extends StatefulService<IAutomationsState> {
     // Automations are driven entirely by vision events; without Vision they
     // could be created but never fire.
     if (!isVisionSupported()) return;
-    console.log('[AutomationsService] init() isLoggedIn:', this.userService.isLoggedIn);
-    if (this.userService.isLoggedIn) {
+    console.log('[AutomationsService] init() isLoggedIn:', this.userService.hasCloud);
+    if (this.userService.hasCloud) {
       this.fetchAll();
     }
-    this.userService.userLogin.subscribe(() => {
+    this.userService.cloudLogin.subscribe(() => {
       console.log('[AutomationsService] userLogin fired, fetching');
       this.fetchAll();
     });
@@ -212,7 +212,7 @@ export class AutomationsService extends StatefulService<IAutomationsState> {
     this.retryAttempts += 1;
     this.retryTimer = window.setTimeout(() => {
       this.retryTimer = null;
-      if (this.userService.isLoggedIn) this.load();
+      if (this.userService.hasCloud) this.load();
     }, this.retryDelay);
     this.retryDelay = Math.min(this.retryDelay * 2, RETRY_MAX_DELAY_MS);
   }

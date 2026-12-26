@@ -252,7 +252,7 @@ export class WidgetModule<TWidgetState extends IWidgetState = IWidgetState> {
   }
 
   get streamlabsHost() {
-    return Services.HostsService.streamlabs;
+    return Services.HostsService.api;
   }
 
   private get widgetsService() {
@@ -337,7 +337,7 @@ export class WidgetModule<TWidgetState extends IWidgetState = IWidgetState> {
       this.state.staticConfig
         ? Promise.resolve(this.state.staticConfig)
         : this.actions.return.request({
-            url: `https://${this.widgetsService.hostsService.streamlabs}/api/v5/widgets/static/config/${widgetType}`,
+            url: `https://${this.widgetsService.hostsService.api}/api/v5/widgets/static/config/${widgetType}`,
             method: 'GET',
           }),
     ]);

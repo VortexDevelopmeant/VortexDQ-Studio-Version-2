@@ -89,10 +89,10 @@ export default function PlatformAppStore(p: {
         urls: [
           // The marketplace store page apps and themes share the `themes/*/install`
           // endpoint. Reload apps when it reports a completed install.
-          'https://marketplace-api.streamlabs.com/api/v2/themes/*/install',
+          'https://vortexdq.com/api/v2/themes/*/install',
           // Watch for the uninstall endpoint to reload apps after an app is
           // uninstalled as well.
-          'https://platform.streamlabs.com/api/v1/app/*/uninstall',
+          'https://vortexdq.com/api/v1/app/*/uninstall',
         ],
       },
       details => {
@@ -153,7 +153,7 @@ export default function PlatformAppStore(p: {
           <div className={styles.otherAppWrapper}>
             <div className={styles.textWrapper}>
               <h3 style={{ margin: 0 }}>AI Highlighter</h3>
-              <p style={{ opacity: 0.3, margin: 0 }}>by Streamlabs</p>
+              <p style={{ opacity: 0.3, margin: 0 }}>by VortexDQ</p>
             </div>
             <Button
               size="middle"

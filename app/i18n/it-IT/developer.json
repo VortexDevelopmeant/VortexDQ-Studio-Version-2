@@ -3,7 +3,7 @@
   "Unpacked App Path": "Percorso dell’app decompressa",
   "This is the path to your unpacked app. It should be a folder containing a valid manifest.json": "Questo è il percorso per la tua app decompressa. Dovrebbe essere una cartella con un file manifest.json valido",
   "App Token": "Token app",
-  "This token allows you app to authenticate with the Streamlabs API. Visit platform.streamlabs.com to create a developer account and get a test app token.": "Questo token permette alla tua app di autenticarsi con l’API Streamlabs. Vai su platform.streamlabs.com per creare un account sviluppatore e ottenere un token di prova per l’app.",
+  "This token allows you app to authenticate with the VortexDQ API. Visit vortexdq.com to create a developer account and get a test app token.": "Questo token permette alla tua app di autenticarsi con l’API VortexDQ. Vai su vortexdq.com per creare un account sviluppatore e ottenere un token di prova per l’app.",
   "Load App": "Carica app",
-  "There was an error loading this app, please try again or contact the Streamlabs development team for assistance.": "C’è stato un problema durante il caricamento dell'app, riprova o chiedi aiuto al team di sviluppo di Streamlabs."
+  "There was an error loading this app, please try again or contact the VortexDQ development team for assistance.": "C’è stato un problema durante il caricamento dell'app, riprova o chiedi aiuto al team di sviluppo di VortexDQ."
 }

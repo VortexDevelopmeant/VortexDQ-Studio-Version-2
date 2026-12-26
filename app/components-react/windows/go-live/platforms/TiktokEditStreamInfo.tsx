@@ -69,7 +69,7 @@ const TikTokLiveAccessForm = memo((p: IPlatformComponentParams<'tiktok'>) => {
         content={
           <>
             <i className="icon-check" />
-            <span>{$t('Streamlabs access enabled')}</span>
+            <span>{$t('VortexDQ access enabled')}</span>
           </>
         }
       />
@@ -193,13 +193,13 @@ function TikTokInfo() {
     <div data-name="tiktokApply">
       <Translate
         message={$t(
-          'Request access to stream without a stream key directly through Streamlabs. You must stream at least 50% gaming content continuously. <link>Learn more</link>',
+          'Request access to stream without a stream key directly through VortexDQ. You must stream at least 50% gaming content continuously. <link>Learn more</link>',
         )}
       >
         <a onClick={openInfoPage} slot="link" style={{ textDecoration: 'underline' }} />
       </Translate>
       <Button onClick={openApplicationInfoPage} className={styles.tiktokApply}>
-        {$t('Request streaming access through Streamlabs')}
+        {$t('Request streaming access through VortexDQ')}
         <i className="icon-pop-out-2" />
       </Button>
     </div>
@@ -259,7 +259,7 @@ const TikTokRequired = memo((p: IPlatformComponentParams<'tiktok'>) => {
         {
           label: (
             <>
-              <span data-name="tiktokLiveAccess">{$t('Streamlabs Access')}</span>
+              <span data-name="tiktokLiveAccess">{$t('VortexDQ Access')}</span>
               <InfoBadge content={$t('Recommended')} size="sm" className={styles.tiktokBadge} />
             </>
           ),

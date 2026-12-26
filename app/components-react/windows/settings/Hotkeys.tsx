@@ -157,9 +157,7 @@ export function Hotkeys(props: ISettingsProps) {
   }
 
   function openMarkersInfoPage() {
-    remote.shell.openExternal(
-      'https://streamlabs.com/content-hub/post/bookmarking-for-streamlabs-desktop',
-    );
+    remote.shell.openExternal('https://vortexdq.com/products/studio/');
   }
 
   return (

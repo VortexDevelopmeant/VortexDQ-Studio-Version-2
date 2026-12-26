@@ -5,7 +5,7 @@ import { Subject } from 'rxjs';
 import { InitAfter } from 'services/core';
 import { Inject } from 'services/core/injector';
 import { mutation, StatefulService, ViewHandler } from 'services/core/stateful-service';
-import { GuestCamService } from 'services/guest-cam';
+import { isGuestUrl } from 'services/guest-cam/source-url';
 import { DefaultHardwareService, HardwareService } from 'services/hardware';
 import { $t } from 'services/i18n';
 import { NavigationService } from 'services/navigation';
@@ -242,7 +242,6 @@ export class SourcesService extends StatefulService<ISourcesState> {
   @Inject() private videoSettingsService: VideoSettingsService;
   @Inject() private customizationService: CustomizationService;
   @Inject() private incrementalRolloutService: IncrementalRolloutService;
-  @Inject() private guestCamService: GuestCamService;
   @Inject() private reactiveDataService: ReactiveDataService;
 
   sourceDisplayData = SourceDisplayData(); // cache source display data
@@ -369,12 +368,6 @@ export class SourcesService extends StatefulService<ISourcesState> {
     try {
       const computedType = obsInputSettings.__remappedType || type;
       const obsInput = obs.InputFactory.create(computedType, id, obsInputSettings);
-
-      // For Guest Cam, we default sources to monitor so the streamer can hear guests
-      if (type === 'mediasoupconnector' && !options.audioSettings?.monitoringType) {
-        options.audioSettings ??= {};
-        options.audioSettings.monitoringType = EMonitoringType.MonitoringOnly;
-      }
 
       if (type === 'smart_browser_source') {
         options.propertiesManager = 'smartBrowserSource';
@@ -517,10 +510,6 @@ export class SourcesService extends StatefulService<ISourcesState> {
     if (options.audioSettings) {
       this.audioService.views.getSource(id).setSettings(options.audioSettings);
     }
-
-    if (type === 'mediasoupconnector' && options.guestCamStreamId) {
-      this.guestCamService.setGuestSource(options.guestCamStreamId, id);
-    }
   }
 
   removeSource(id: string) {
@@ -617,7 +606,7 @@ export class SourcesService extends StatefulService<ISourcesState> {
     if (type === 'browser_source') {
       if (resolvedSettings.shutdown === void 0) resolvedSettings.shutdown = true;
       if (resolvedSettings.url === void 0) {
-        resolvedSettings.url = 'https://streamlabs.com/browser-source';
+        resolvedSettings.url = 'https://vortexdq.com/products/studio/';
       }
     }
 
@@ -691,7 +680,6 @@ export class SourcesService extends StatefulService<ISourcesState> {
       { description: 'Video Capture Device', value: 'macos_avcapture' },
       { description: 'Display Capture', value: 'display_capture' },
       { description: 'Soundtrack source', value: 'soundtrack_source' },
-      { description: 'Collab Cam', value: 'mediasoupconnector' },
       { description: 'Application Audio Capture (BETA)', value: 'wasapi_process_output_capture' },
       { description: 'Spout2 capture', value: 'spout_capture' },
     ];
@@ -811,7 +799,9 @@ export class SourcesService extends StatefulService<ISourcesState> {
     if (!source) return;
 
     if (source.type === 'screen_capture') return this.showScreenCaptureProperties(source);
-    if (source.type === 'mediasoupconnector') return this.showGuestCamProperties(source);
+    if (source.type === 'mediasoupconnector' || isGuestUrl(source.getSettings().url)) {
+      return this.showGuestCamProperties();
+    }
 
     const propertiesManagerType = source.getPropertiesManagerType();
 
@@ -872,7 +862,7 @@ export class SourcesService extends StatefulService<ISourcesState> {
   }
 
   showWidgetProperties(source: Source) {
-    if (!this.userService.isLoggedIn) return;
+    if (!this.userService.hasCloud) return;
     const platform = this.userService.views.platform;
     assertIsDefined(platform);
     const widgetType = source.getPropertiesManagerSettings().widgetType;
@@ -973,22 +963,15 @@ export class SourcesService extends StatefulService<ISourcesState> {
     });
   }
 
-  showGuestCamProperties(source?: Source) {
+  showGuestCamProperties() {
     this.windowsService.showWindow({
       componentName: 'GuestCamProperties',
-      title: $t('Collab Cam Properties', { sourceName: $t('Collab Cam') }),
-      queryParams: { sourceId: source?.sourceId },
+      title: $t('Guests'),
       size: {
         width: 850,
         height: 660,
       },
     });
-  }
-
-  showGuestCamPropertiesBySourceId(sourceId: string) {
-    const source = this.views.getSource(sourceId);
-
-    if (source) this.showGuestCamProperties(source);
   }
 
   showShowcase() {

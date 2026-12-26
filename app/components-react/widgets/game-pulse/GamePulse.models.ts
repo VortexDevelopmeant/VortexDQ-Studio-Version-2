@@ -249,15 +249,15 @@ export const GAME_PULSE_API: Record<string, ApiEndpoint> = {
 };
 
 export const EVENT_MEDIA_MAP: Record<string, string> = {
-  death: 'https://cdn.streamlabs.com/library/animations/default-death.webm',
-  defeat: 'https://cdn.streamlabs.com/library/animations/default-defeat.webm',
-  victory: 'https://cdn.streamlabs.com/library/animations/default-victory.webm',
-  elimination: 'https://cdn.streamlabs.com/library/animations/elimination.webm',
+  death: 'https://vortexdq.com/studio/assets/library/animations/default-death.webm',
+  defeat: 'https://vortexdq.com/studio/assets/library/animations/default-defeat.webm',
+  victory: 'https://vortexdq.com/studio/assets/library/animations/default-victory.webm',
+  elimination: 'https://vortexdq.com/studio/assets/library/animations/elimination.webm',
 };
 
 export const DEFAULTS = {
-  MEDIA: 'https://cdn.streamlabs.com/library/giflibrary/jumpy-kevin.webm',
-  SOUND: 'https://cdn.streamlabs.com/static/sounds/bits.ogg',
+  MEDIA: 'https://vortexdq.com/studio/assets/library/giflibrary/jumpy-kevin.webm',
+  SOUND: 'https://vortexdq.com/studio/assets/static/sounds/bits.ogg',
   GAME_EVENTS: ['elimination', 'victory', 'death', 'assist', 'knockout'],
   FONT: 'Open Sans',
   FONT_COLOR: '#FFFFFF',

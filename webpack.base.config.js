@@ -23,6 +23,10 @@ const envDef = {
   SLD_SENTRY_BACKEND_SERVER_PREVIEW_URL: JSON.stringify(
     process.env.SLD_SENTRY_BACKEND_SERVER_PREVIEW_URL ?? '',
   ),
+  // Twitch and Google apps for linking accounts. Without them the Connect buttons are disabled.
+  VORTEXDQ_TWITCH_CLIENT_ID: JSON.stringify(process.env.VORTEXDQ_TWITCH_CLIENT_ID ?? ''),
+  VORTEXDQ_GOOGLE_CLIENT_ID: JSON.stringify(process.env.VORTEXDQ_GOOGLE_CLIENT_ID ?? ''),
+  VORTEXDQ_GOOGLE_CLIENT_SECRET: JSON.stringify(process.env.VORTEXDQ_GOOGLE_CLIENT_SECRET ?? ''),
 };
 
 if (process.env.SLD_COMPILE_FOR_BETA) {

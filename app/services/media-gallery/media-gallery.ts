@@ -168,7 +168,7 @@ export class MediaGalleryService extends Service {
   }
 
   private formRequest(endpoint: string, options?: any) {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const headers = authorizedHeaders(this.userService.apiToken);
     const url = `https://${host}/${endpoint}`;
     return new Request(url, { ...options, headers });

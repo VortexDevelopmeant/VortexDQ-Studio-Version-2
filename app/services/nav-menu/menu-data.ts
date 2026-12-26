@@ -199,18 +199,11 @@ function genNavMenu(
 
 /** Logged-out nav items — navigable, can be active. */
 export const genLoggedOutNavMenu = () =>
-  genNavMenu(ENavMenuKey.Editor, ENavMenuKey.RecordingHistory, ENavMenuKey.Ultra);
+  genNavMenu(ENavMenuKey.Editor, ENavMenuKey.LayoutEditor, ENavMenuKey.RecordingHistory);
 
-/** Main nav items — navigable, can be active. */
+/**
+ * Main nav items: navigable, can be active. Themes, App Store, Cloudbot, Highlighter, Vision
+ * and Ultra are left out because VortexDQ has no backend for them yet.
+ */
 export const genFeaturesNavMenu = () =>
-  genNavMenu(
-    ENavMenuKey.Editor,
-    ENavMenuKey.LayoutEditor,
-    ENavMenuKey.Themes,
-    ENavMenuKey.AppStore,
-    ENavMenuKey.Highlighter,
-    ENavMenuKey.Cloudbot,
-    ENavMenuKey.Vision,
-    ENavMenuKey.RecordingHistory,
-    ENavMenuKey.Ultra,
-  );
+  genNavMenu(ENavMenuKey.Editor, ENavMenuKey.LayoutEditor, ENavMenuKey.RecordingHistory);

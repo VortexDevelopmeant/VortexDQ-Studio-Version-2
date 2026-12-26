@@ -30,7 +30,7 @@ export interface IHighlighterState {
   useAiHighlighter: boolean;
   tempRecordingInfo: ITempRecordingInfo;
   replayInstall: IReplayInstallState;
-  /** Games supported by Streamlabs Replay, game id -> platform category name */
+  /** Games supported by VortexDQ Replay, game id -> platform category name */
   replaySupportedGames: Dictionary<string>;
 }
 

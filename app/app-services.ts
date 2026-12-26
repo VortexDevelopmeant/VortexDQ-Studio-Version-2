@@ -31,7 +31,6 @@ export { WindowsService } from 'services/windows';
 export { TransitionsService } from 'services/transitions';
 export { FontLibraryService } from 'services/font-library';
 export { SourceFiltersService } from 'services/source-filters';
-export { CacheUploaderService } from 'services/cache-uploader';
 export { TcpServerService } from 'services/api/tcp-server';
 export { IpcServerService } from 'services/api/ipc-server';
 export { JsonrpcService } from 'services/api/jsonrpc';
@@ -73,6 +72,7 @@ export { AutomationsEngineService } from 'services/stream-avatar/automations-eng
 export { KevinSupportService } from 'services/stream-avatar/kevin-support-service';
 export { AgentToolsService } from 'services/stream-avatar/v2/agent-tools';
 export { OnboardingV2Service } from 'services/onboarding/onboarding-v2';
+export { VortexdqAccountService } from 'services/vortexdq-account';
 
 // ONLINE SERVICES
 export { UserService } from './services/user';
@@ -87,6 +87,7 @@ export { TikTokService } from 'services/platforms/tiktok';
 export { KickService } from 'services/platforms/kick';
 export { PatreonService } from 'services/platforms/patreon';
 export { RestreamService } from 'services/restream';
+export { MultistreamService } from 'services/multistream';
 export { TwitterService } from 'services/integrations/twitter';
 export { TwitterPlatformService } from 'services/platforms/twitter';
 export { InstagramService } from 'services/platforms/instagram';
@@ -115,6 +116,8 @@ export { RecentEventsService } from 'services/recent-events';
 export { MagicLinkService } from 'services/magic-link';
 export { GrowService } from 'services/grow/grow';
 export { GuestCamService } from 'services/guest-cam';
+export { PlatformAuthService } from 'services/platform-auth';
+export { StreamAlertsService } from 'services/stream-alerts';
 export { DualOutputService } from 'services/dual-output';
 export { VisionService } from 'services/vision';
 export { ReactiveDataService } from 'services/reactive-data';
@@ -139,6 +142,7 @@ import { SelectionService } from './services/selection';
 import { StreamingService } from './services/streaming';
 import { StreamSettingsService } from './services/settings/streaming';
 import { RestreamService } from './services/restream';
+import { MultistreamService } from './services/multistream';
 import { VideoEncodingOptimizationService } from './services/video-encoding-optimizations';
 import { TwitterService } from './services/integrations/twitter';
 import { SettingsService } from './services/settings';
@@ -172,7 +176,6 @@ import { HotkeysService } from './services/hotkeys';
 import { WidgetsService } from './services/widgets';
 import { HostsService } from './services/hosts';
 import { OnboardingService } from './services/onboarding';
-import { CacheUploaderService } from './services/cache-uploader';
 import { StreamlabelsService } from './services/streamlabels';
 import { SceneCollectionsService } from './services/scene-collections';
 import { PlatformAppsService } from './services/platform-apps';
@@ -195,6 +198,8 @@ import { OverlaysPersistenceService } from 'services/scene-collections/overlays'
 import { PlatformAppStoreService } from 'services/platform-app-store';
 import { GameOverlayService } from 'services/game-overlay';
 import { GuestCamService } from 'services/guest-cam';
+import { PlatformAuthService } from 'services/platform-auth';
+import { StreamAlertsService } from 'services/stream-alerts';
 import { NavMenuService } from './services/nav-menu';
 import { VideoSettingsService } from 'services/settings-v2/video';
 import { SettingsManagerService } from 'services/settings-manager';
@@ -215,6 +220,7 @@ import { ReactiveDataService } from 'services/reactive-data';
 import { SignalsService } from 'services/signals-manager';
 import { TroubleshooterService } from 'services/troubleshooter';
 import { OnboardingV2Service } from 'services/onboarding/onboarding-v2';
+import { VortexdqAccountService } from 'services/vortexdq-account';
 import { VirtualWebcamService } from 'services/virtual-webcam';
 import { StreamAvatarApiService } from 'services/stream-avatar/stream-avatar-api-service';
 import { AutomationsService } from 'services/stream-avatar/automations-service';
@@ -243,6 +249,7 @@ export const AppServices = {
   StreamingService,
   StreamSettingsService,
   RestreamService,
+  MultistreamService,
   VideoEncodingOptimizationService,
   TwitterService,
   YoutubeService,
@@ -272,7 +279,6 @@ export const AppServices = {
   WidgetsService,
   HostsService,
   OnboardingService,
-  CacheUploaderService,
   StreamlabelsService,
   SceneCollectionsService,
   PlatformAppsService,
@@ -294,6 +300,8 @@ export const AppServices = {
   PlatformAppStoreService,
   GameOverlayService,
   GuestCamService,
+  PlatformAuthService,
+  StreamAlertsService,
   HardwareService,
   NavMenuService,
   VideoSettingsService,
@@ -311,6 +319,7 @@ export const AppServices = {
   ReactiveDataService,
   TroubleshooterService,
   OnboardingV2Service,
+  VortexdqAccountService,
   StreamAvatarApiService,
   AutomationsService,
   AutomationsEngineService,

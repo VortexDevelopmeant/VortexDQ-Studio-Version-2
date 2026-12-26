@@ -172,8 +172,8 @@ export class AvatarUpdater {
   private getFileUrl(relativePath: string): string {
     const baseUrl =
       AvatarUpdater.getEnvironment() === 'staging'
-        ? 'https://cdn-avatar-builds.streamlabs.com/staging/'
-        : 'https://cdn-avatar-builds.streamlabs.com/production/';
+        ? 'https://vortexdq.com/studio/assets/staging/'
+        : 'https://vortexdq.com/studio/assets/production/';
     return `${baseUrl}${relativePath}`;
   }
 
@@ -189,9 +189,9 @@ export class AvatarUpdater {
     const cacheBuster = Math.floor(Date.now() / 1000);
 
     if (AvatarUpdater.getEnvironment() === 'staging') {
-      return `https://cdn-avatar-builds.streamlabs.com/staging/manifest.json?t=${cacheBuster}`;
+      return `https://vortexdq.com/studio/assets/staging/manifest.json?t=${cacheBuster}`;
     } else {
-      return `https://cdn-avatar-builds.streamlabs.com/production/manifest.json?t=${cacheBuster}`;
+      return `https://vortexdq.com/studio/assets/production/manifest.json?t=${cacheBuster}`;
     }
   }
 

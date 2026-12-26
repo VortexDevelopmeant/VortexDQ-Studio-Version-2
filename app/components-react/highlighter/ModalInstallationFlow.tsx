@@ -119,12 +119,12 @@ export default function ModalInstallationFlow(props: IModalInstallationFlowProps
               <a
                 slot="support"
                 className={styles.supportLink}
-                href="https://support.streamlabs.com"
+                href="https://vortexdq.com/support"
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e: React.MouseEvent) => {
                   e.preventDefault();
-                  require('@electron/remote').shell.openExternal('https://support.streamlabs.com');
+                  require('@electron/remote').shell.openExternal('https://vortexdq.com/support');
                 }}
               />
             </Translate>

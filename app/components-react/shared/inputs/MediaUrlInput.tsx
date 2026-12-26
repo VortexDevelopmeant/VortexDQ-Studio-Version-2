@@ -9,7 +9,7 @@ import { $t } from '../../../services/i18n';
 import { promptAsync } from '../../modals';
 import cx from 'classnames';
 
-const PREVIEW_SRC = 'https://cdn.streamlabs.com/library/giflibrary/jumpy-kevin.webm';
+const PREVIEW_SRC = 'https://vortexdq.com/studio/assets/library/giflibrary/jumpy-kevin.webm';
 
 export const MediaUrlInput = InputComponent((p: TSlobsInputProps<{}, string>) => {
   const { wrapperAttrs, inputAttrs, dataAttrs } = useInput('mediaurl', p);
@@ -68,7 +68,7 @@ export function MediaInputButtons(p: {
     const newUrl = await promptAsync(
       {
         title: $t('Media URL'),
-        placeholder: 'https://yoururl.com/image/Streamlabs',
+        placeholder: 'https://yoururl.com/image/VortexDQ',
       },
       p.value,
     );

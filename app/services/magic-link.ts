@@ -26,7 +26,7 @@ export class MagicLinkService extends Service {
 
     if (subPage === 'multistream') {
       // TODO: remove this if statement when multistream settings are implemented
-      return `https://${this.hostsService.streamlabs}/content-hub/post/how-to-multistream-the-ultimate-guide-to-multistreaming?login_token=${token}`;
+      return `https://${this.hostsService.api}/content-hub/post/how-to-multistream-the-ultimate-guide-to-multistreaming?login_token=${token}`;
     }
 
     const params = new URLSearchParams({
@@ -37,15 +37,14 @@ export class MagicLinkService extends Service {
       ...(tier ? { tier } : {}),
     });
 
-    return `https://${this.hostsService.streamlabs}/slobs/magic/dashboard?${params.toString()}`;
+    return `https://${this.hostsService.api}/slobs/magic/dashboard?${params.toString()}`;
   }
 
   private fetchNewToken(): Promise<ILoginTokenResponse> {
     const headers = authorizedHeaders(this.userService.apiToken);
-    const request = new Request(
-      `https://${this.hostsService.streamlabs}/api/v5/slobs/login/token`,
-      { headers },
-    );
+    const request = new Request(`https://${this.hostsService.api}/api/v5/slobs/login/token`, {
+      headers,
+    });
 
     return jfetch(request);
   }
@@ -64,9 +63,9 @@ export class MagicLinkService extends Service {
 
     this.usageStatisticsService.recordUltra(refl, config?.event);
 
-    if (config?.redirectToCheckout === false || !this.userService.views.isLoggedIn) {
+    if (config?.redirectToCheckout === false || !this.userService.hasCloud) {
       return remote.shell.openExternal(
-        `https://${this.hostsService.streamlabs}/ultra?refl=${refl}&os=${os}`,
+        `https://${this.hostsService.api}/ultra?refl=${refl}&os=${os}`,
       );
     }
 
@@ -111,7 +110,7 @@ export class MagicLinkService extends Service {
     try {
       const loginToken = (await this.fetchNewToken()).login_token;
       return `https://${
-        this.hostsService.streamlabs
+        this.hostsService.api
       }/slobs/magic/init-session?login_token=${loginToken}&r=${encodeURIComponent(targetUrl)}`;
     } catch (e: unknown) {
       console.error('Error generating session magic link', e);

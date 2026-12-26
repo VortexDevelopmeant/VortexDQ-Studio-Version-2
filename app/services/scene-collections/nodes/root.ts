@@ -44,6 +44,7 @@ interface ISchema {
   transitions?: TransitionsNode; // V2 Transitions
   nodeMap?: NodeMapNode;
 
+  /** Only in collections from before guests joined by link */
   guestCam?: GuestCamNode;
 
   operatingSystem?: OS;
@@ -66,21 +67,18 @@ export class RootNode extends Node<ISchema, ISceneCollectionLoadContext> {
     const scenes = new ScenesNode();
     const transitions = new TransitionsNode();
     const hotkeys = new HotkeysNode();
-    const guestCam = new GuestCamNode();
 
     await nodeMap.save();
     await sources.save({});
     await scenes.save({});
     await transitions.save();
     await hotkeys.save({});
-    await guestCam.save();
 
     this.data = {
       sources,
       scenes,
       transitions,
       hotkeys,
-      guestCam,
       relativeCoordinates: true,
       baseResolution: this.videoSettingsService.baseResolutions?.horizontal,
       baseResolutions: this.videoSettingsService.baseResolutions,
@@ -121,10 +119,6 @@ export class RootNode extends Node<ISchema, ISceneCollectionLoadContext> {
 
     if (this.data.hotkeys) {
       await this.data.hotkeys.load({ loadSession: context.loadSession });
-    }
-
-    if (this.data.guestCam) {
-      await this.data.guestCam.load();
     }
   }
 

@@ -270,7 +270,7 @@ export class OnboardingService extends StatefulService<IOnboardingServiceState> 
   }
 
   async fetchThemeData(id: string) {
-    const url = `https://overlays.streamlabs.com/api/overlay/${id}`;
+    const url = `https://vortexdq.com/studio/assets/overlays/api/overlay/${id}`;
     return jfetch<IThemeMetadata>(url);
   }
 

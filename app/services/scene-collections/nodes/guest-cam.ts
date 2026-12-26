@@ -1,27 +1,15 @@
-import { GuestCamService } from 'app-services';
-import { Inject } from 'services/core';
 import { Node } from './node';
 
-interface ISchema {
-  audioSourceId: string;
-  videoSourceId: string;
-  screenshareSourceId?: string;
-}
-
-export class GuestCamNode extends Node<ISchema, {}> {
+/**
+ * Collections made before guests joined by link contain this node. It is still registered so they
+ * load, but it holds nothing that is used anymore.
+ */
+export class GuestCamNode extends Node<{}, {}> {
   schemaVersion = 1;
 
-  @Inject() guestCamService: GuestCamService;
-
   async save() {
-    this.data = {
-      audioSourceId: this.guestCamService.state.audioSourceId,
-      videoSourceId: this.guestCamService.state.videoSourceId,
-    };
+    this.data = {};
   }
 
-  async load() {
-    if (this.data.audioSourceId) this.guestCamService.setAudioSource(this.data.audioSourceId);
-    if (this.data.videoSourceId) this.guestCamService.setVideoSource(this.data.videoSourceId);
-  }
+  async load() {}
 }

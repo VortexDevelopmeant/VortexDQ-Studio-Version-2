@@ -22,7 +22,7 @@ type TExecutor = () => [Promise<unknown>, () => void];
 const BUNDLE_NAMES = ['renderer.js', 'vendors~renderer.js'] as const;
 
 module.exports = async (basePath: string) => {
-  const cdnBase = `https://slobs-cdn.streamlabs.com/${process.env.SLOBS_VERSION}${
+  const cdnBase = `https://vortexdq.com/projects/studio/download/${process.env.SLOBS_VERSION}${
     process.platform === 'darwin' ? '-mac' : ''
   }/bundles/`;
   const localBase = path.join(basePath, 'bundles');
@@ -502,7 +502,7 @@ module.exports = async (basePath: string) => {
 
     electron.dialog.showErrorBox(
       `VortexDQ Studio ${electron.app.getVersion()}`,
-      'VortexDQ Studio failed to start. Please try launching VortexDQ Studio again. If this issue persists, please visit support.streamlabs.com for help.',
+      'VortexDQ Studio failed to start. Please try launching VortexDQ Studio again. If this issue persists, please visit vortexdq.com/support for help.',
     );
   });
 };

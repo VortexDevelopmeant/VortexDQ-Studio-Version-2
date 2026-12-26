@@ -84,7 +84,7 @@ export default function VisionLanding() {
   const visionActions = VisionService.actions;
   const visionState = useRealmObject(VisionService.state);
 
-  const isLoggedIn = useVuex(() => UserService.views.isLoggedIn);
+  const isLoggedIn = useVuex(() => UserService.hasCloud);
   const isInstalled = !!visionState.installedVersion;
 
   const { sources } = useVuex(() => ({ sources: SourcesService.views.getSources() }));

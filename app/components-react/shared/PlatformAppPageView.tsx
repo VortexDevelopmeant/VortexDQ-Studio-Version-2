@@ -97,9 +97,7 @@ export default function PlatformAppPageView(p: {
   }
 
   function goToUninstall() {
-    remote.shell.openExternal(
-      'https://streamlabs.com/content-hub/post/how-to-uninstall-apps-from-streamlabs-desktop',
-    );
+    remote.shell.openExternal('https://vortexdq.com/products/studio/');
   }
 
   return (

@@ -51,14 +51,14 @@ export default function PlatformMerge(p: IPlatformMergeProps) {
         if (res === EPlatformCallResult.Error) {
           WindowsService.actions.setWindowOnTop();
           alertAsync(
-            $t(
-              'This account is already linked to another Streamlabs Account. Please use a different account.',
-            ),
+            $t('The account could not be connected. Check your internet connection and try again.'),
           ).then(() => {
             NavigationService.actions.navigate('Studio');
           });
           return;
         }
+
+        if (res === EPlatformCallResult.Cancelled) return;
 
         if (p.params.highlighter) {
           NavigationService.actions.navigate('Highlighter');
@@ -93,7 +93,7 @@ export default function PlatformMerge(p: IPlatformMergeProps) {
   function LoginStep() {
     return (
       <>
-        {$t('Connect %{platformName} to Streamlabs.', { platformName })}
+        {$t('Connect %{platformName} to VortexDQ.', { platformName })}
         <br />
         {$t('All of your scenes, sources, and settings will be preserved.')}
         <button

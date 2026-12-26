@@ -5,11 +5,11 @@
   "VortexDQ Studio needs additional permissions. Grant permissions in the pop-up dialogs to continue.": "A VortexDQ Studio-nak további engedélyekre van szüksége. A folytatáshoz add meg az engedélyeket a felugró külön ablakban.",
   "Microphone": "Mikrofon",
   "Webcam": "Webkamera",
-  "You've merged a Streamlabs ID to your account, please log back in to ensure you have the right credentials.": "Egy Streamlabs ID-t társítottál a fiókodhoz, kérjük, jelentkezz be újra, hogy a megfelelő hitelesítő adatokkal rendelkezz.",
+  "You've merged a VortexDQ account to your account, please log back in to ensure you have the right credentials.": "Egy VortexDQ account-t társítottál a fiókodhoz, kérjük, jelentkezz be újra, hogy a megfelelő hitelesítő adatokkal rendelkezz.",
   "Enable Live Streaming?": "Élő közvetítés engedélyezése?",
   "VortexDQ Studio is currently in recording mode, which hides live streaming features. Would you like to enable live streaming features? You can disable them again in General settings.": "A VortexDQ Studio jelenleg felvételi módban van, ami elrejti az élő közvetítési funkciókat. Szeretnéd engedélyezni az élő közvetítési funkciókat? Az általános beállítások között újra kikapcsolhatod őket.",
   "Enable Streaming": "Közvetítés engedélyezése",
-  "This account is already linked to another Streamlabs Account. Please use a different account.": "This account is already linked to another Streamlabs Account. Please use a different account.",
+  "This account is already linked to another VortexDQ account. Please use a different account.": "This account is already linked to another VortexDQ account. Please use a different account.",
   "Successfully unlinked account": "Successfully unlinked account",
   "Successfully merged account": "Successfully merged account",
   "Account merge error": "Account merge error",
@@ -22,6 +22,6 @@
   "Authentication Error": "Authentication Error",
   "Diagnostic Report Uploaded Successfully": "Diagnostic Report Uploaded Successfully",
   "Copy Report ID": "Copy Report ID",
-  "The diagnostic report was securely uploaded, and the Report ID below has been copied to your clipboard. Please provide the Report ID to the Streamlabs Streamer Success Team.": "The diagnostic report was securely uploaded, and the Report ID below has been copied to your clipboard. Please provide the Report ID to the Streamlabs Streamer Success Team.",
+  "The diagnostic report was securely uploaded, and the Report ID below has been copied to your clipboard. Please provide the Report ID to the VortexDQ support team.": "The diagnostic report was securely uploaded, and the Report ID below has been copied to your clipboard. Please provide the Report ID to the VortexDQ support team.",
   "Unknown %{platform} error": "Unknown %{platform} error"
 }
