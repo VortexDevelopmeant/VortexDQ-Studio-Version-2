@@ -38,7 +38,9 @@ function Save-Screenshot([string] $name) {
 function Wait-Log([string] $text, [int] $seconds) {
   $deadline = (Get-Date).AddSeconds($seconds)
   while ((Get-Date) -lt $deadline) {
-    if (Select-String -Path "$data\app.log" -SimpleMatch $text -Quiet -ErrorAction Ignore) { return }
+    # The app needs a moment to create its log, and Select-String fails on a missing file.
+    if ((Test-Path "$data\app.log") -and
+      (Select-String -Path "$data\app.log" -SimpleMatch $text -Quiet)) { return }
     if ($app.HasExited) { throw "The app closed (code $($app.ExitCode)) before logging: $text" }
     Start-Sleep -Seconds 2
   }
