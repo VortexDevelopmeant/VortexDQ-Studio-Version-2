@@ -1,6 +1,7 @@
-# Installs the old VortexDQ Studio, installs the new one over it the way an update does, and checks
-# that the new one starts, keeps running and removes the old one.
+# Installs an earlier VortexDQ Studio, installs the new one over it the way an update does, and
+# checks that the new one starts and keeps running, and removes the old 1.0 app if that was there.
 param(
+  [Parameter(Mandatory)] [ValidateSet('1.0.5.6', '1.22.6.0')] [string] $From,
   [Parameter(Mandatory)] [string] $Installer,
   [Parameter(Mandatory)] [string] $OutputDirectory
 )
@@ -9,8 +10,12 @@ $ProgressPreference = 'SilentlyContinue'
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 
 $site = 'https://vortexdq.com/projects/studio/download'
-$oldFile = 'VortexDQStudioSetup-1.0.5.6-x64.exe'
-$oldHash = '34735aacccbf7fd8f56931d636ea729a6d57c0d60ceb3a54ac79125ec140d733'
+$oldFile = "VortexDQStudioSetup-$From-x64.exe"
+$oldHash = @{
+  '1.0.5.6'  = '34735aacccbf7fd8f56931d636ea729a6d57c0d60ceb3a54ac79125ec140d733'
+  '1.22.6.0' = '1a46c936b2072345b0a075f93e6f101bdaec0c0522448162988d8b31915f3a43'
+}[$From]
+$isOldApp = $From -eq '1.0.5.6' # a different program with the same name
 $oldApp = "$env:LOCALAPPDATA\Programs\VortexDQ Studio\VortexDQStudio.exe"
 $newApp = "$env:ProgramFiles\VortexDQ Studio\VortexDQ Studio.exe"
 $data = "$env:APPDATA\vortexdq-studio"
@@ -50,13 +55,21 @@ function Wait-Log([string] $text, [int] $seconds) {
 $old = Join-Path $env:RUNNER_TEMP $oldFile
 Invoke-WebRequest "$site/$oldFile" -OutFile $old
 if ((Get-FileHash $old -Algorithm SHA256).Hash -ne $oldHash) { throw 'Unexpected old installer' }
-Install $old @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') 10
-if (-not (Test-Path $oldApp)) { throw 'The old app was not installed' }
-Write-Host 'Old app installed'
+if ($isOldApp) {
+  Install $old @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') 10
+  if (-not (Test-Path $oldApp)) { throw 'The old app was not installed' }
+} else {
+  Install $old @('/S') 15
+  if (-not (Test-Path $newApp)) { throw "$From was not installed" }
+}
+Write-Host "$From installed"
 
 Install $Installer @('/S') 15
 if (-not (Test-Path $newApp)) { throw 'The new app was not installed' }
-Write-Host "New app installed: $((Get-Item $newApp).VersionInfo.FileVersion)"
+$wanted = (Get-Content package.json -Raw | ConvertFrom-Json).version
+$installed = (Get-Item $newApp).VersionInfo.FileVersion
+if ($installed -notlike "$wanted*") { throw "Version $installed is installed instead of $wanted" }
+Write-Host "New app installed: $installed"
 
 try {
   # --skip-update: the live feed may already offer a newer version than the one being tested.
@@ -67,9 +80,11 @@ try {
   $null = $app.Handle
   Wait-Log 'App init finished' 180
   Write-Host 'New app started'
-  Wait-Log 'Removed the old VortexDQ Studio' 120
-  if (Test-Path $oldApp) { throw 'The old app is still there' }
-  Write-Host 'Old app removed'
+  if ($isOldApp) {
+    Wait-Log 'Removed the old VortexDQ Studio' 120
+    if (Test-Path $oldApp) { throw 'The old app is still there' }
+    Write-Host 'Old app removed'
+  }
 
   Start-Sleep -Seconds 30
   $app.Refresh()
