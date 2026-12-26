@@ -77,6 +77,12 @@ try {
   if (-not (Get-Process -Name obs64 -ErrorAction Ignore)) { throw 'The video engine is not running' }
   if (-not (Test-Path $newApp)) { throw 'Removing the old app also removed the new one' }
 
+  if (-not (Test-Path "$env:ProgramFiles\VortexDQ Studio\shared-resources\game_capture_list.json")) {
+    throw 'The game capture list is missing'
+  }
+  $problems = @(Select-String -Path "$data\app.log" -SimpleMatch '[error]')
+  if ($problems) { throw "The app logged an error: $($problems[0].Line)" }
+
   $shortcut = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\VortexDQ Studio.lnk"
   if (-not (Test-Path $shortcut)) { throw 'The Start menu shortcut is missing' }
 

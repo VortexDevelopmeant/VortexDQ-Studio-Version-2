@@ -34,7 +34,6 @@ import Utils from 'services/utils';
 import { Subject } from 'rxjs';
 import { DismissablesService } from 'services/dismissables';
 import { RestreamService } from 'services/restream';
-import { downloadFile } from '../../util/requests';
 import { TouchBarService } from 'services/touch-bar';
 import { ApplicationMenuService } from 'services/application-menu';
 import { KeyListenerService } from 'services/key-listener';
@@ -148,19 +147,15 @@ export class AppService extends StatefulService<IAppState> {
 
     this.realmService.connect();
 
-    // perform several concurrent http requests
-    await Promise.all([
-      // We want to start this as early as possible so that any
-      // exceptions raised while loading the configuration are
-      // associated with the user in sentry.
-      this.userService.autoLogin(),
-
-      // this config should be downloaded before any game-capture source has been added to the scene
-      this.downloadAutoGameCaptureConfig(),
-    ]).catch(e => {
+    // We want to start this as early as possible so that any
+    // exceptions raised while loading the configuration are
+    // associated with the user in sentry.
+    try {
+      await this.userService.autoLogin();
+    } catch (e: unknown) {
       // probably the internet is disconnected
       console.error('Auto login failed', e);
-    });
+    }
 
     // Second, we want to start the crash reporter service.  We do this
     // after the user service because we want crashes to be associated
@@ -474,14 +469,6 @@ export class AppService extends StatefulService<IAppState> {
     }
     if (error) throw error;
     return returningValue;
-  }
-
-  private async downloadAutoGameCaptureConfig() {
-    // download game-list for auto game capture
-    await downloadFile(
-      'https://vortexdq.com/studio/assets/configs/game_capture_list.json',
-      `${this.appDataDirectory}/game_capture_list.json`,
-    );
   }
 
   setOnboarded(value: boolean) {
