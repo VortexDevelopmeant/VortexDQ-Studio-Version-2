@@ -1,7 +1,13 @@
 import { StatefulService, ViewHandler } from 'services';
 import { Inject, mutation, InitAfter } from 'services/core';
 import { HostsService } from 'services/hosts';
-import { EPlatform, getPlatformService, platformList, TPlatform } from 'services/platforms';
+import {
+  EPlatform,
+  getPlatformService,
+  platformLabels,
+  platformList,
+  TPlatform,
+} from 'services/platforms';
 import { ICustomStreamDestination, StreamSettingsService } from 'services/settings/streaming';
 import { UserService } from 'services/user';
 import {
@@ -25,7 +31,7 @@ import { DualOutputService } from 'services/dual-output';
 import { SettingsService } from 'services/settings';
 import { UsageStatisticsService } from 'services/usage-statistics';
 import { DiagnosticsService } from './diagnostics';
-import { StreamError, throwRestreamError } from './streaming/stream-error';
+import { StreamError, throwRestreamError, throwStreamError } from './streaming/stream-error';
 import { Subject } from 'rxjs';
 import uuid from 'uuid';
 import Utils from './utils';
@@ -33,6 +39,15 @@ import { $t } from './i18n';
 import { RealmObject } from './realm';
 import { ObjectSchema } from 'realm';
 import { TSocketEvent } from './websocket';
+import { IMultistreamTarget, MultistreamService } from './multistream';
+import { VortexdqAccountService } from './vortexdq-account';
+import { OutputSettingsService } from './settings/output/output-settings';
+
+/** Where the VortexDQ server sends a stream of a linked platform to, encrypted */
+const PLATFORM_INGESTS: Dictionary<string> = {
+  twitch: 'rtmps://ingest.global-contribute.live-video.net:443/app/',
+  youtube: 'rtmps://a.rtmps.youtube.com:443/live2/',
+};
 
 export interface IIngestServer {
   name: string;
@@ -103,6 +118,11 @@ export type TStreamShiftAction = 'approved' | 'rejected';
 
 interface IRestreamState {
   /**
+   * Whether the user can multistream through the VortexDQ server, which takes a VortexDQ account
+   */
+  relayAvailable?: boolean;
+
+  /**
    * Whether this user has restream enabled
    */
   enabled: boolean;
@@ -165,6 +185,9 @@ export class RestreamService extends StatefulService<IRestreamState> {
   @Inject() settingsService: SettingsService;
   @Inject() usageStatisticsService: UsageStatisticsService;
   @Inject() diagnosticsService: DiagnosticsService;
+  @Inject() private multistreamService: MultistreamService;
+  @Inject() private vortexdqAccountService: VortexdqAccountService;
+  @Inject() private outputSettingsService: OutputSettingsService;
 
   settings: IUserSettingsResponse;
 
@@ -173,6 +196,7 @@ export class RestreamService extends StatefulService<IRestreamState> {
   isLive = new Subject<boolean>();
 
   static initialState: IRestreamState = {
+    relayAvailable: false,
     enabled: true,
     grandfathered: false,
     tiktokGrandfathered: false,
@@ -222,6 +246,11 @@ export class RestreamService extends StatefulService<IRestreamState> {
   }
 
   @mutation()
+  private SET_RELAY_AVAILABLE(available: boolean) {
+    this.state.relayAvailable = available;
+  }
+
+  @mutation()
   private SET_GRANDFATHERED(facebook: boolean, tiktok: boolean) {
     /* TODO: what's our take on this, I think the cost of a separate mutation is not justifiable
      * but can split for clarity. I think these two pieces of state are intrinsically connected,
@@ -252,7 +281,12 @@ export class RestreamService extends StatefulService<IRestreamState> {
   }
 
   init() {
-    this.userService.userLogin.subscribe(() => this.loadUserSettings());
+    const updateRelay = () => this.SET_RELAY_AVAILABLE(this.vortexdqAccountService.state.signedIn);
+    this.vortexdqAccountService.signedIn.subscribe(updateRelay);
+    this.vortexdqAccountService.signedOut.subscribe(updateRelay);
+    updateRelay();
+
+    this.userService.cloudLogin.subscribe(() => this.loadUserSettings());
     this.userService.userLogout.subscribe(() => {
       this.settings = null;
       this.SET_ENABLED(false);
@@ -275,7 +309,7 @@ export class RestreamService extends StatefulService<IRestreamState> {
   }
 
   get host() {
-    return this.hostsService.streamlabs;
+    return this.hostsService.api;
   }
 
   get chatUrl() {
@@ -307,6 +341,8 @@ export class RestreamService extends StatefulService<IRestreamState> {
   }
 
   get shouldGoLiveWithRestream() {
+    // Decides about the combined chat as well, which the VortexDQ server does not have
+    if (!this.userService.hasCloud) return false;
     if (!this.views.canEnableRestream) return false;
     return this.streamInfo.isMultiplatformMode || this.streamInfo.isDualOutputMode;
   }
@@ -858,8 +894,9 @@ export class RestreamService extends StatefulService<IRestreamState> {
     return normalized;
   }
 
-  setEnabled(enabled: boolean) {
+  setEnabled(enabled: boolean): Promise<unknown> {
     this.SET_ENABLED(enabled);
+    if (!this.userService.hasCloud) return Promise.resolve();
 
     const headers = authorizedHeaders(
       this.userService.apiToken,
@@ -891,12 +928,67 @@ export class RestreamService extends StatefulService<IRestreamState> {
       );
     }
 
+    if (!this.userService.hasCloud) return this.setupRelay();
+
     const shouldSwitchStreams = this.state.streamShiftTargets.length > 0;
 
     if (this.streamInfo.isStreamShiftMode && shouldSwitchStreams) {
       await Promise.all([this.setupIngest()]);
     } else {
       await Promise.all([this.setupIngest(), this.setupTargets()]);
+    }
+  }
+
+  /**
+   * Multistreams through the VortexDQ server: every output with more than one target streams to
+   * that server, which gets the addresses of those targets.
+   */
+  private async setupRelay() {
+    const { isDualOutputMode } = this.streamInfo;
+    const targets: (IMultistreamTarget & { mode: TOutputOrientation })[] = [];
+
+    this.setupPlatforms().forEach(({ platform, streamKey, mode }) => {
+      const ingest = PLATFORM_INGESTS[platform];
+      targets.push({
+        mode,
+        name: platform === 'relay' ? $t('Destination') : platformLabels(platform),
+        // The platforms that are treated as a custom destination already have a whole address
+        url: ingest ? `${ingest}${streamKey}` : streamKey,
+      });
+    });
+
+    this.customDestinations.forEach(dest =>
+      targets.push({
+        name: dest.name,
+        url: `${this.formatUrl(dest.url)}${dest.streamKey ?? ''}`,
+        mode: isDualOutputMode ? this.getMode(dest.display) : 'landscape',
+      }),
+    );
+
+    const bitrate = this.outputSettingsService.getSettings().streaming.bitrate;
+    const displays: TDisplayType[] = isDualOutputMode
+      ? this.streamInfo.displaysToRestream
+      : ['horizontal'];
+
+    for (const display of displays) {
+      const displayTargets = targets
+        .filter(({ mode }) => mode === this.getMode(display))
+        .map(({ name, url }) => ({ name: name.slice(0, 60), url }));
+      if (!displayTargets.length) continue;
+
+      const session = await this.multistreamService.start(display, displayTargets);
+      if (bitrate > session.maxKbps) {
+        this.multistreamService.stop();
+        throwStreamError(
+          'MULTISTREAM_BITRATE',
+          {},
+          $t('Your bitrate is %{bitrate} Kbps. The highest for multistreaming is %{max} Kbps.', {
+            bitrate,
+            max: session.maxKbps,
+          }),
+        );
+      }
+      this.setStreamSettingsForDisplay(display, session.key, session.server);
     }
   }
 
@@ -1251,6 +1343,9 @@ export class RestreamService extends StatefulService<IRestreamState> {
   }
 
   checkStatus(): Promise<boolean> {
+    // `beforeGoLive` reports it if the VortexDQ server is not available
+    if (!this.userService.hasCloud) return Promise.resolve(true);
+
     const url = `https://${this.host}/api/v1/rst/util/status`;
     const request = new Request(url);
 
@@ -1601,7 +1696,7 @@ export class RestreamService extends StatefulService<IRestreamState> {
       }
 
       return this.getStreamShiftDeviceType(event.data.identifier) === 'mobile'
-        ? $t('Your stream has been successfully switched to Streamlabs Mobile. Enjoy your stream!')
+        ? $t('Your stream has been successfully switched to VortexDQ Mobile. Enjoy your stream!')
         : $t('Your stream has been successfully switched to VortexDQ Studio. Enjoy your stream!');
     }
 
@@ -1767,7 +1862,7 @@ class RestreamView extends ViewHandler<IRestreamState> {
    */
   get canEnableRestream() {
     const userView = this.getServiceViews(UserService);
-    return userView.isPrime || (userView.auth && this.isGrandfathered);
+    return userView.isPrime || this.state.relayAvailable || (userView.auth && this.isGrandfathered);
   }
 
   get streamShiftStatus() {

@@ -233,7 +233,7 @@ export class KickService
   // Note, this needs to be here but should never be called, because we
   // currently don't make any calls directly to Kick
   async fetchNewToken(): Promise<void> {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/kick/refresh`;
     const headers = authorizedHeaders(this.userService.apiToken!);
     const request = new Request(url, { headers });
@@ -275,11 +275,11 @@ export class KickService
    * @remark If a user is live and attempts to go live via another
    * another streaming method such as Kick's app, this stream will continue
    * and the other stream will be prevented from going live. If another instance
-   * of Streamlabs attempts to go live to Kick, the first stream will be ended
+   * of VortexDQ attempts to go live to Kick, the first stream will be ended
    * and Desktop will enter a reconnecting state, which eventually times out.
    */
   async startStream(opts: IKickStartStreamOptions): Promise<IKickStartStreamResponse> {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/kick/stream/start`;
     const headers = authorizedHeaders(this.userService.apiToken!);
 
@@ -372,7 +372,7 @@ export class KickService
   }
 
   async endStream(id: string) {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/kick/stream/${id}/end`;
     const headers = authorizedHeaders(this.userService.apiToken!);
     const request = new Request(url, { headers, method: 'POST' });
@@ -381,7 +381,7 @@ export class KickService
   }
 
   async fetchStreamInfo(): Promise<IKickStreamInfoResponse | IKickError | void> {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/kick/info`;
     const headers = authorizedHeaders(this.userService.apiToken);
     const request = new Request(url, { headers });
@@ -435,7 +435,7 @@ export class KickService
       return [] as IGame[];
     }
 
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const params = new URLSearchParams({ category: searchString });
     const url = `https://${host}/api/v5/slobs/kick/info?${params.toString()}`;
     const headers = authorizedHeaders(this.userService.apiToken);
@@ -506,7 +506,7 @@ export class KickService
   }
 
   async putChannelInfo(settings: IKickStartStreamOptions): Promise<void> {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/kick/info`;
     const headers = authorizedHeaders(this.userService.apiToken!);
     headers.append('Content-Type', 'application/x-www-form-urlencoded');
@@ -571,13 +571,13 @@ export class KickService
   }
 
   get authUrl() {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const query = `_=${Date.now()}&skip_splash=true&external=electron&kick&force_verify&origin=slobs`;
     return `https://${host}/slobs/login?${query}`;
   }
 
   get mergeUrl(): string {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     return `https://${host}/dashboard#/settings/account-settings/platforms`;
   }
 

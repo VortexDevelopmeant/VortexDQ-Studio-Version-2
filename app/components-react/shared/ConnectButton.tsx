@@ -2,6 +2,7 @@ import { Button } from 'antd';
 import React, { useCallback } from 'react';
 import { $t } from 'services/i18n';
 import { EPlatformCallResult, externalAuthPlatforms, TPlatform } from 'services/platforms';
+import { canLinkPlatform } from 'services/platform-auth/clients';
 import styles from './ConnectButton.m.less';
 import cx from 'classnames';
 import { Services } from 'components-react/service-provider';
@@ -24,6 +25,8 @@ export default function ConnectButton(p: IConnectButtonProps) {
     instagramSettings: InstagramService.state.settings,
   }));
 
+  const isAvailable = p.platform === 'instagram' || canLinkPlatform(p.platform);
+
   const platformMergeInline = useCallback(async (platform: TPlatform) => {
     const mode = externalAuthPlatforms.includes(platform) ? 'external' : 'internal';
 
@@ -31,8 +34,15 @@ export default function ConnectButton(p: IConnectButtonProps) {
       WindowsService.actions.setWindowOnTop('child');
       if (res === EPlatformCallResult.Error) {
         alertAsync(
+          $t('The account could not be connected. Check your internet connection and try again.'),
+        );
+        return;
+      }
+      if (res === EPlatformCallResult.Cancelled) return;
+      if (res === EPlatformCallResult.TwitchTwoFactor) {
+        alertAsync(
           $t(
-            'This account is already linked to another Streamlabs Account. Please use a different account.',
+            'Twitch requires two factor authentication to be enabled on your account in order to stream to Twitch. Please enable two factor authentication and try again.',
           ),
         );
         return;
@@ -58,7 +68,8 @@ export default function ConnectButton(p: IConnectButtonProps) {
     <Button
       onClick={handleClick}
       className={cx(p?.className, { [styles.tiktokConnectBtn]: p.platform === 'tiktok' })}
-      disabled={isLoading || authInProgress}
+      disabled={isLoading || authInProgress || !isAvailable}
+      title={isAvailable ? undefined : $t('Not available in this build of VortexDQ Studio')}
       style={{
         backgroundColor: `var(--${p.platform})`,
         borderColor: 'transparent',

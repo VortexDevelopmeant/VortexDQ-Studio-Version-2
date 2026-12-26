@@ -56,7 +56,7 @@ export default {
   },
   methods: {
     download() {
-      remote.shell.openExternal('https://streamlabs.com/streamlabs-obs');
+      remote.shell.openExternal('https://vortexdq.com/products/studio/');
       remote.app.quit();
     },
   },

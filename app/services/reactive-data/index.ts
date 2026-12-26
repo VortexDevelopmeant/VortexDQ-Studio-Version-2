@@ -105,7 +105,7 @@ export class ReactiveDataService extends Service {
   init() {
     obs.NodeObs.RegisterSourceMessageCallback(this.onSourceMessageCallback);
 
-    this.userService.userLogin.subscribe(() => {
+    this.userService.cloudLogin.subscribe(() => {
       this.fetchSchema().then(schema => {
         this.log('Fetched user state schema:', JSON.stringify(schema).slice(0, 100) + '...');
         const schemaFlat = toDotNotation(
@@ -133,7 +133,7 @@ export class ReactiveDataService extends Service {
     this.sceneCollectionsService.collectionSwitched.subscribe(() => {
       this.sourceStateKeyInterest.clear();
 
-      if (!this.userService.isLoggedIn) return;
+      if (!this.userService.hasCloud) return;
 
       this.fetchAndApplyFullState();
     });
@@ -153,11 +153,11 @@ export class ReactiveDataService extends Service {
     const body = JSON.stringify(fromDotNotation(changes));
 
     try {
-      this.log(`PUT https://${this.hostsService.streamlabs}/api/v5/user-state/desktop/offset`);
+      this.log(`PUT https://${this.hostsService.api}/api/v5/user-state/desktop/offset`);
       this.log(body);
 
       const resp = await this.authedRequest(
-        `https://${this.hostsService.streamlabs}/api/v5/user-state/desktop/offset`,
+        `https://${this.hostsService.api}/api/v5/user-state/desktop/offset`,
         { body, method: 'PUT' },
       );
 
@@ -265,7 +265,7 @@ export class ReactiveDataService extends Service {
 
   private async fetchFullState(): Promise<TStateTree> {
     return (await this.authedRequest(
-      `https://${this.hostsService.streamlabs}/api/v5/user-state/desktop/query`,
+      `https://${this.hostsService.api}/api/v5/user-state/desktop/query`,
       { body: JSON.stringify({ query: {} }) },
     )) as TStateTree;
   }

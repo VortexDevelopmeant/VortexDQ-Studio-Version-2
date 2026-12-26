@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Join a live show | VortexDQ Studio</title>
+<meta name="description" content="You are invited to a live show made with VortexDQ Studio. Join from your browser, nothing to install.">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta property="og:title" content="You are invited to a live show">
+<meta property="og:description" content="Join from your browser with your camera and microphone. Nothing to install.">
+<meta property="og:image" content="https://vortexdq.com/static/og-banner.png">
+<link rel="icon" type="image/png" href="/static/brand/vortexdq-studio-logo-120.png">
+<link rel="stylesheet" href="/static/fonts2/vx-type.css?v=2">
+<link rel="stylesheet" href="/studio/live/join.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="/projects/studio/" target="_blank" rel="noopener"><img src="/static/brand/vortexdq-studio-logo-120.png" alt="" width="28" height="28">VortexDQ <span>Studio</span></a>
+  <p id="tally" hidden><i></i><span id="tally-text">Backstage</span></p>
+</header>
+
+<main>
+  <section class="stage" aria-label="Video">
+    <div id="tiles" class="tiles">
+      <figure class="tile self">
+        <video id="preview" autoplay playsinline muted></video>
+        <figcaption id="self-name">You</figcaption>
+      </figure>
+    </div>
+    <div class="controls">
+      <button id="mic" type="button" aria-pressed="true">Mute mic</button>
+      <button id="cam" type="button" aria-pressed="true">Turn camera off</button>
+      <button id="screen" type="button" aria-pressed="false">Share screen</button>
+      <button id="leave" type="button" class="danger" hidden>Leave</button>
+    </div>
+    <button id="sound" type="button" class="primary" hidden>Turn on sound</button>
+  </section>
+
+  <section class="side">
+    <h1 id="title">Join the show</h1>
+    <p id="status" role="status">Check your camera and microphone, then ask to join. The host lets you in.</p>
+    <form id="form">
+      <label for="name">Your name</label>
+      <input id="name" maxlength="80" autocomplete="name" required>
+      <label for="camera">Camera</label>
+      <select id="camera"></select>
+      <label for="microphone">Microphone</label>
+      <select id="microphone"></select>
+      <div class="meter" aria-hidden="true"><i id="level"></i></div>
+      <button id="join" class="primary">Ask to join</button>
+    </form>
+    <p class="hint">Use headphones, so the others don't hear themselves.</p>
+  </section>
+</main>
+<noscript>This page needs JavaScript to use your camera and microphone.</noscript>
+<script src="/studio/live/rtc.js"></script>
+<script src="/studio/live/join.js"></script>
+</body>
+</html>

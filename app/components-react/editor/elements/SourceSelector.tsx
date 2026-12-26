@@ -124,10 +124,7 @@ class SourceSelectorController {
       const isRecordingVisible = itemsForNode.every(i => i.recordingVisible);
       const isStreamVisible = itemsForNode.every(i => i.streamVisible);
       const isGuestCamActive = itemsForNode.some(i => {
-        return (
-          this.sourcesService.state.sources[i.sourceId].type === 'mediasoupconnector' &&
-          !!this.guestCamService.views.getGuestBySourceId(i.sourceId)
-        );
+        return !!this.guestCamService.getGuestBySourceId(i.sourceId);
       });
       const isDualOutputActive = this.isDualOutputActive;
       const isFolder = !isItem(node);

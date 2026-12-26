@@ -129,7 +129,7 @@ export class PatreonService
   };
 
   get authUrl() {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const query = `_=${Date.now()}&skip_splash=true&external=electron&patreon&force_verify&origin=slobs`;
     return `https://${host}/slobs/login?${query}`;
   }
@@ -139,7 +139,7 @@ export class PatreonService
   }
 
   get mergeUrl(): string {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     return `https://${host}/slobs/merge/${this.userService.apiToken}/patreon_account`;
   }
 
@@ -247,7 +247,7 @@ export class PatreonService
   }
 
   async validatePlatform(): Promise<EPlatformCallResult> {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/patreon/info`;
     const headers = authorizedHeaders(this.userService.apiToken);
     const request = new Request(url, { headers });
@@ -283,7 +283,7 @@ export class PatreonService
   async startStream(
     opts: IPatreonStartStreamOptions,
   ): Promise<IPatreonStartStreamResponse | IPatreonError | unknown> {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/patreon/stream/start`;
     const headers = authorizedHeaders(this.userService.apiToken);
 
@@ -312,7 +312,7 @@ export class PatreonService
     //   return;
     // }
 
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/patreon/stream/${id}/end`;
     const headers = authorizedHeaders(this.userService.apiToken);
     const request = new Request(url, { method: 'POST', headers });
@@ -337,7 +337,7 @@ export class PatreonService
   // Note, this needs to be here but should never be called, because we
   // currently don't make any calls directly to Patreon
   async fetchNewToken(): Promise<void> {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/patreon/refresh`;
     const headers = authorizedHeaders(this.userService.apiToken!);
     const request = new Request(url, { headers });

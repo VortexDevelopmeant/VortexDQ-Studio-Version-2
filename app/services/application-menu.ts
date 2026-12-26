@@ -198,9 +198,9 @@ export class ApplicationMenuService extends Service {
         role: 'help',
         submenu: [
           {
-            label: 'Streamlabs Desktop Support',
+            label: 'VortexDQ Studio Support',
             click: () => {
-              remote.shell.openExternal('https://support.streamlabs.com');
+              remote.shell.openExternal('https://vortexdq.com/support');
             },
           },
         ],

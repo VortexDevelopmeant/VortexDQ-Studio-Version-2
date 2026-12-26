@@ -37,6 +37,7 @@ const base = {
     'app/i18n',
     'app/util/shutdown-coordinator.js',
     'app/util/vc-runtime-check.js',
+    'app/util/app-updater.js',
     'media/images/game-capture',
     'updater/build/bootstrap.js',
     'updater/build/bundle-updater.js',
@@ -94,8 +95,8 @@ const base = {
     removeDefaultUninstallWelcomePage: true,
   },
   asarUnpack : ["**/node-libuiohook/**", "**/node-fontinfo/**", "**/font-manager/**", "**/game_overlay/**","**/color-picker/**"],
-  // No update feed yet. Never point this at the Streamlabs CDN: it would deliver official
-  // Streamlabs Desktop builds.
+  // Updates are handled by app/util/app-updater.js. Never point this at the Streamlabs CDN: it
+  // would deliver official Streamlabs Desktop builds.
   publish: null,
   win: {
     executableName: 'VortexDQ Studio',

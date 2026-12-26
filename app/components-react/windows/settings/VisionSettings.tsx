@@ -301,7 +301,7 @@ export function VisionSettings() {
   const { UsageStatisticsService, UserService, VisionService } = Services;
   const actions = VisionService.actions;
   const state = useRealmObject(VisionService.state);
-  const isLoggedIn = useVuex(() => UserService.views.isLoggedIn);
+  const isLoggedIn = useVuex(() => UserService.hasCloud);
 
   const visionEnabledState = useRealmObject(VisionService.enabledState);
   const enabled = visionEnabledState.isEnabled;

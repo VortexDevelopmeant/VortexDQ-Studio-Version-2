@@ -14,7 +14,7 @@ import { Menu } from 'antd';
 import Scrollable from 'components-react/shared/Scrollable';
 import styles from './Settings.m.less';
 import { TextInput } from 'components-react/shared/inputs';
-import PlatformLogo from 'components-react/shared/PlatformLogo';
+import { useVortexdqAccount } from 'components-react/shared/VortexdqSignIn';
 import DismissableBadge from 'components-react/shared/DismissableBadge';
 import SearchablePages from 'components-react/shared/SearchablePages';
 import Utils from 'services/utils';
@@ -81,7 +81,7 @@ export default function Settings() {
     SettingsService,
     NavigationService,
     UserService,
-    DualOutputService,
+    VortexdqAccountService,
     WindowsService,
     DismissablesService,
     UsageStatisticsService,
@@ -91,11 +91,9 @@ export default function Settings() {
   const currentTab = useRealmObject(NavigationService.state).currentSettingsTab;
   const optimizerOpen = useVuex(() => AutoOptimizerService.views.isOpenFor('settings'));
 
-  const { isPrime, isLoggedIn, username, platform, showDismissable } = useVuex(() => ({
+  const { signedIn, name } = useVortexdqAccount();
+  const { isPrime, showDismissable } = useVuex(() => ({
     isPrime: UserService.views.isPrime,
-    isLoggedIn: UserService.views.isLoggedIn,
-    username: UserService.views.username,
-    platform: UserService.views.platform?.type,
     showDismissable: (value: EDismissable) => DismissablesService.views.shouldShow(value),
   }));
 
@@ -120,21 +118,19 @@ export default function Settings() {
   }
 
   function handleAuth() {
-    UsageStatisticsService.actions.recordClick('Settings', isLoggedIn ? 'logout' : 'login');
-    if (isLoggedIn) {
+    UsageStatisticsService.actions.recordClick('Settings', signedIn ? 'logout' : 'login');
+    if (signedIn) {
       remote.dialog
         .showMessageBox({
           title: $t('Confirm'),
           message: $t('Are you sure you want to log out %{username}?', {
-            username,
+            username: name,
           }),
           buttons: [$t('Yes'), $t('No')],
         })
         .then(({ response }) => {
           if (response === 0) {
-            DualOutputService.actions.return.setDualOutputModeIfPossible(false, true).then(() => {
-              UserService.actions.logOut();
-            });
+            VortexdqAccountService.actions.signOut();
           }
         });
     } else {
@@ -224,10 +220,9 @@ export default function Settings() {
               })}
             </Menu>
             <div className={styles.settingsAuth} onClick={handleAuth}>
-              <i className={isLoggedIn ? 'fas fa-sign-out-alt' : 'fas fa-sign-in-alt'} />
-              <strong>{isLoggedIn ? $t('Log Out') : $t('Log In')}</strong>
-              {isLoggedIn && platform && <PlatformLogo platform={platform} size="small" />}
-              {isLoggedIn && <span>{username}</span>}
+              <i className={signedIn ? 'fas fa-sign-out-alt' : 'fas fa-sign-in-alt'} />
+              <strong>{signedIn ? $t('Log Out') : $t('Log In')}</strong>
+              {signedIn && <span>{name}</span>}
             </div>
           </Scrollable>
           {/* pollLayout: settings pages host antd Tabs, see Scrollable */}

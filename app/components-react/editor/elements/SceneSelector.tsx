@@ -45,7 +45,7 @@ function SceneSelector() {
       activeSceneId: ScenesService.views.activeSceneId,
       activeCollection: SceneCollectionsService.activeCollection,
       collections: SceneCollectionsService.collections,
-      isLoggedIn: UserService.views.isLoggedIn,
+      isLoggedIn: UserService.hasCloud,
     }),
   );
 

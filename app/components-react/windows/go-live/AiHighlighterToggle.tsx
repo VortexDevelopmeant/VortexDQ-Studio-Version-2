@@ -128,7 +128,7 @@ export default function AiHighlighterToggle({ isUpdateMode }: { isUpdateMode?: b
           style={{ display: 'flex', flexDirection: 'column', alignItems: 'start', width: '100%' }}
         >
           <div style={{ fontWeight: 600, marginBottom: '4px' }}>
-            {$t('External Streamlabs recorder is running')}
+            {$t('External VortexDQ recorder is running')}
           </div>
           <div style={{ fontSize: '12px', opacity: 0.8 }}>
             {$t('The %{appName} recorder is also capturing gameplay.', {

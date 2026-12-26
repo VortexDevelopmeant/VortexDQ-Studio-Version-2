@@ -1,0 +1,45 @@
+[Unit]
+Description=VortexDQ multistream (copies a stream to several platforms; 127.0.0.1:5077)
+After=network-online.target vortexdq-accounts.service vortex-media.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=vxmultistream
+Group=vxmultistream
+StateDirectory=vortex-multistream
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -I -B /opt/vortex-multistream/multistream.py
+Restart=always
+RestartSec=2
+TimeoutStopSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+UMask=0077
+# Stream keys are only in memory: keep them out of swap and core dumps
+MemorySwapMax=0
+LimitCORE=0
+MemoryMax=2G
+TasksMax=512
+
+[Install]
+WantedBy=multi-user.target

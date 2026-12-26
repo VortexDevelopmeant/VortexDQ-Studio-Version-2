@@ -28,12 +28,12 @@ export const GROWTH_TIPS = () => [
       'Consistent streaming is key to success! Set up a schedule so viewers will know when to tune in.',
   },
   {
-    title: 'Use the Streamlabs Controller App',
+    title: 'Use the VortexDQ Controller App',
     icon: 'icon-phone-case',
-    link: 'https://streamlabs.com/content-hub/post/streamlabs-deck-app-remote-control-your-stream',
-    cta: 'Download Streamlabs Controller App',
+    link: 'https://vortexdq.com/products/studio/',
+    cta: 'Download VortexDQ Controller App',
     description:
-      'Control your scenes, sources, and more from your mobile device for free with the Streamlabs Controller App',
+      'Control your scenes, sources, and more from your mobile device for free with the VortexDQ Controller App',
   },
   {
     title: 'Create a Consistent Brand',
@@ -54,8 +54,8 @@ export const GROWTH_TIPS = () => [
   {
     title: 'Stream on the Go',
     icon: 'icon-phone-case',
-    link: 'https://streamlabs.com/mobile-app',
-    cta: 'Download Streamlabs Mobile',
+    link: 'https://vortexdq.com/products/studio/',
+    cta: 'Download VortexDQ Mobile',
     description:
       'Diversify your content and reach new audiences while streaming untethered from your computer',
   },
@@ -71,9 +71,9 @@ export const GROWTH_TIPS = () => [
     title: 'Engage Your Viewers',
     icon: 'icon-cloudbot',
     link: 'cloudbot',
-    cta: 'Check out Streamlabs Cloudbot',
+    cta: 'Check out VortexDQ Cloudbot',
     description:
-      'Chatbots allow you to engage with your viewers automatically. Streamlabs Cloudbot offers moderation tools, mini-games, and other engagement tools to keep your chat active.',
+      'Chatbots allow you to engage with your viewers automatically. VortexDQ Cloudbot offers moderation tools, mini-games, and other engagement tools to keep your chat active.',
   },
   {
     title: 'Find a Niche',
@@ -106,37 +106,37 @@ export const GROWTH_TIPS = () => [
 export const GOAL_OPTIONS = () => [
   {
     title: 'Stream 28 hours in 1 month',
-    image: 'https://slobs-cdn.streamlabs.com/media/grow/goal_stream_time.png',
+    image: 'https://vortexdq.com/studio/assets/media/grow/goal_stream_time.png',
     total: 28,
     type: 'stream_hours_per_month',
   },
   {
     title: 'Multistream 3 times in 1 week',
-    image: 'https://slobs-cdn.streamlabs.com/media/grow/goal_multistream.png',
+    image: 'https://vortexdq.com/studio/assets/media/grow/goal_multistream.png',
     total: 5,
     type: 'multistream_per_week',
   },
   {
     title: 'Add 3 panels',
-    image: 'https://slobs-cdn.streamlabs.com/media/grow/goal_panels.png',
+    image: 'https://vortexdq.com/studio/assets/media/grow/goal_panels.png',
     total: 3,
     type: 'panels',
   },
   {
     title: 'Stream 4 times in 1 week',
-    image: 'https://slobs-cdn.streamlabs.com/media/grow/goal_stream_days.png',
+    image: 'https://vortexdq.com/studio/assets/media/grow/goal_stream_days.png',
     total: 4,
     type: 'stream_times_per_week',
   },
   {
     title: 'Stream on mobile 3 times',
-    image: 'https://slobs-cdn.streamlabs.com/media/grow/goal_stream_days.png',
+    image: 'https://vortexdq.com/studio/assets/media/grow/goal_stream_days.png',
     total: 3,
     type: 'stream_mobile_per_week',
   },
   {
     title: 'Try streaming 5 different categories',
-    image: 'https://slobs-cdn.streamlabs.com/media/grow/goal_stream_days.png',
+    image: 'https://vortexdq.com/studio/assets/media/grow/goal_stream_days.png',
     total: 5,
     type: 'streaming_categories',
   },

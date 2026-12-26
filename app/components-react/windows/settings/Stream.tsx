@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { $t } from '../../../services/i18n';
 import { ICustomStreamDestination } from '../../../services/settings/streaming';
 import { EStreamingState } from '../../../services/streaming';
-import { EPlatformCallResult, getPlatformService, TPlatform } from '../../../services/platforms';
+import { getPlatformService, TPlatform } from '../../../services/platforms';
 import cloneDeep from 'lodash/cloneDeep';
 import namingHelpers from '../../../util/NamingHelpers';
 import { Services } from '../../service-provider';
@@ -12,25 +12,20 @@ import cx from 'classnames';
 import { Button, message } from 'antd';
 import PlatformLogo from '../../shared/PlatformLogo';
 import { initStore, useController } from '../../hooks/zustand';
-import UltraIcon from 'components-react/shared/UltraIcon';
-import ButtonHighlighted from 'components-react/shared/ButtonHighlighted';
 import { useVuex } from 'components-react/hooks';
-import Translate from 'components-react/shared/Translate';
 import * as remote from '@electron/remote';
 import { InstagramEditStreamInfo } from '../go-live/platforms/InstagramEditStreamInfo';
 import { IInstagramStartStreamOptions } from 'services/platforms/instagram';
 import { metadata } from 'components-react/shared/inputs/metadata';
 import FormFactory, { TInputValue } from 'components-react/shared/inputs/FormFactory';
-import { ListInput } from 'components-react/shared/inputs';
 import Form from 'components-react/shared/inputs/Form';
 import { useRealmObject } from 'components-react/hooks/realm';
 import { useSubscription } from 'components-react/hooks/useSubscription';
-import AddDestinationButton from 'components-react/shared/AddDestinationButton';
 import Tooltip from 'components-react/shared/Tooltip';
+import { useVortexdqAccount, VortexdqSignIn } from 'components-react/shared/VortexdqSignIn';
+import { VORTEXDQ_SITE } from 'util/vortexdq-api';
 import ConnectButton from 'components-react/shared/ConnectButton';
 import { Observable } from 'rxjs';
-import debounce from 'lodash/debounce';
-import { IIngestServer } from 'services/restream';
 
 function censorWord(str: string) {
   if (str.length < 3) return str;
@@ -64,9 +59,6 @@ class StreamSettingsController {
   private get streamingService() {
     return Services.StreamingService;
   }
-  private get magicLinkService() {
-    return Services.MagicLinkService;
-  }
 
   editCustomDest(ind: number) {
     this.store.setState(s => {
@@ -75,11 +67,7 @@ class StreamSettingsController {
     });
   }
 
-  addCustomDest(linkToPrime: boolean = false) {
-    if (linkToPrime) {
-      this.magicLinkService.actions.linkToPrime('slobs-multistream');
-      return;
-    }
+  addCustomDest() {
     const name: string = this.suggestCustomDestName();
     this.store.setState(s => {
       s.customDestForm = {
@@ -183,14 +171,12 @@ export function StreamSettings() {
     protectedModeEnabled,
     needToShowWarning,
     platforms,
-    isPrime,
     isLoggedIn,
   } = useVuex(() => ({
     canEditSettings: Services.StreamingService.state.streamingStatus === EStreamingState.Offline,
     protectedModeEnabled: Services.StreamSettingsService.protectedModeEnabled,
     needToShowWarning: UserService.isLoggedIn && !StreamSettingsService.protectedModeEnabled,
     platforms: StreamingService.views.allPlatforms,
-    isPrime: UserService.views.isPrime,
     isLoggedIn: UserService.isLoggedIn,
   }));
 
@@ -250,14 +236,8 @@ export function StreamSettings() {
         {/* account info */}
         {protectedModeEnabled && (
           <div className={styles.protectedMode}>
-            {!isPrime && (
-              <AddDestinationButton
-                type="header"
-                onClick={() => Services.MagicLinkService.linkToPrime('slobs-stream-settings')}
-              />
-            )}
-            <h2>{$t('Streamlabs ID')}</h2>
-            <SLIDBlock />
+            <h2>{$t('VortexDQ account')}</h2>
+            <AccountBlock />
             <div className={styles.streamHeaderWrapper}>
               <h2 style={{ flex: 1 }}>{$t('Stream Destinations')}</h2>
             </div>
@@ -266,8 +246,6 @@ export function StreamSettings() {
             ))}
 
             <CustomDestinationList />
-
-            <IngestServerSetting disabled={!canEditSettings} />
 
             {canEditSettings && (
               <div>
@@ -312,6 +290,13 @@ export function StreamSettings() {
               <Button onClick={enableProtectedMode}>{$t('Use recommended settings')}</Button>
             )}
           </div>
+        )}
+
+        {!protectedModeEnabled && (
+          <>
+            <h2>{$t('VortexDQ account')}</h2>
+            <AccountBlock />
+          </>
         )}
 
         {/* OBS settings */}
@@ -361,121 +346,22 @@ function AutoOptimizerSettings() {
   );
 }
 
-// Sentinel for the "Automatic" option. The persisted value is '' (no override),
-// but antd's Select won't display an option whose value is the empty string, so
-// we map '' to this non-empty value for the dropdown only.
-const AUTO_INGEST_SERVER = 'auto';
-
-/**
- * Lets the user pick a preferred ingest server for multistream. A persisted
- * value of '' means "Automatic" — no override, so the backend-selected ingest
- * is used.
- */
-function IngestServerSetting(p: { disabled?: boolean }) {
-  const { RestreamService } = Services;
-  const preferred = useRealmObject(RestreamService.preferences).preferredIngestServer;
-  const [servers, setServers] = useState<IIngestServer[]>([]);
-
-  useEffect(() => {
-    let mounted = true;
-    const fetchServers = debounce(() => {
-      RestreamService.actions.return
-        .fetchIngestServers()
-        .then(res => {
-          if (mounted) {
-            setServers(res.servers);
-          }
-        })
-        .catch(() => {
-          console.error('Failed to fetch ingest servers');
-          setServers([]);
-        });
-    }, 1000);
-
-    fetchServers();
-
-    return () => {
-      fetchServers.cancel();
-      mounted = false;
-    };
-  }, []);
-
-  const options = [
-    { value: AUTO_INGEST_SERVER, label: $t('Automatic (Recommended)') },
-    ...servers.map(s => ({ value: s.name, label: s.name })),
-  ];
-
-  return (
-    <div className={styles.section}>
-      <h2>{$t('Preferred Multistream Ingest Server')}</h2>
-      <Form layout="vertical">
-        <ListInput
-          nolabel
-          options={options}
-          value={preferred || AUTO_INGEST_SERVER}
-          onChange={(value: string) =>
-            RestreamService.actions.setPreferredIngestServer(
-              value === AUTO_INGEST_SERVER ? '' : value,
-            )
-          }
-          disabled={p.disabled}
-        />
-      </Form>
-    </div>
-  );
-}
-
-function SLIDBlock() {
-  const { UserService, SettingsService } = Services;
-  const { hasSLID, username } = useVuex(() => ({
-    hasSLID: UserService.views.hasSLID,
-    username: UserService.views.auth?.slid?.username,
-  }));
-
-  function openPasswordLink() {
-    remote.shell.openExternal('https://id.streamlabs.com/security/password?companyId=streamlabs');
-  }
-
-  function openTwoFactorLink() {
-    remote.shell.openExternal('https://id.streamlabs.com/security/tfa?companyId=streamlabs');
-  }
-
-  async function mergeSLID() {
-    const resp = await UserService.actions.return.startSLMerge();
-    if (resp !== EPlatformCallResult.Success) return;
-    SettingsService.actions.showSettings('Stream');
-  }
+function AccountBlock() {
+  const { signedIn, name, email } = useVortexdqAccount();
 
   return (
     <div className={cx('section flex', styles.targetCard, styles.section)}>
-      <PlatformLogo className={styles.targetLogo} size="medium" platform="streamlabs" />
-
       <div className={styles.targetData}>
-        {hasSLID && username ? (
-          <b>{censorEmail(username)}</b>
-        ) : (
-          <Translate message={$t('slidConnectMessage')} />
-        )}
+        {signedIn ? <b>{email ? censorEmail(email) : name}</b> : <VortexdqSignIn />}
       </div>
-      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-        {hasSLID ? (
-          <>
-            <a
-              style={{ fontWeight: 400, marginRight: 10, textDecoration: 'underline' }}
-              onClick={openPasswordLink}
-            >
-              {$t('Update Password')}
-            </a>
-            <a style={{ fontWeight: 400, textDecoration: 'underline' }} onClick={openTwoFactorLink}>
-              {$t('Update Two-factor Auth')}
-            </a>
-          </>
-        ) : (
-          <Button type="primary" onClick={mergeSLID}>
-            {$t('Setup')}
-          </Button>
-        )}
-      </div>
+      {signedIn && (
+        <a
+          style={{ marginLeft: 'auto', fontWeight: 400, textDecoration: 'underline' }}
+          onClick={() => remote.shell.openExternal(`${VORTEXDQ_SITE}/forgot-password`)}
+        >
+          {$t('Update Password')}
+        </a>
+      )}
     </div>
   );
 }
@@ -493,13 +379,11 @@ function Platform(p: { platform: TPlatform }) {
   }));
 
   const isMerged = StreamingService.views.isPlatformLinked(platform);
-  const platformObj = UserService.state.auth!.platforms[platform];
+  const platformObj = UserService.state.auth?.platforms[platform];
   const username = platformObj?.username;
   const platformName = useMemo(() => getPlatformService(platform).displayName, []);
-  const isPrimary = StreamingService.views.isPrimaryPlatform(platform);
-  const shouldShowPrimaryBtn = isPrimary;
   const shouldShowConnectBtn = !isMerged && canEditSettings;
-  const shouldShowUnlinkBtn = !isPrimary && isMerged && canEditSettings;
+  const shouldShowUnlinkBtn = isMerged && canEditSettings;
 
   function platformUnlink(platform: TPlatform) {
     getPlatformService(platform).unlink();
@@ -597,18 +481,6 @@ function Platform(p: { platform: TPlatform }) {
               {$t('Unlink')}
             </Button>
           )}
-          {shouldShowPrimaryBtn && (
-            <Tooltip
-              lightShadow
-              title={$t(
-                'You cannot unlink the platform you used to sign in to VortexDQ Studio. If you want to unlink this platform, please sign in with a different platform.',
-              )}
-            >
-              <Button disabled={true} type="primary">
-                {$t('Logged in')}
-              </Button>
-            </Tooltip>
-          )}
         </div>
       </div>
 
@@ -624,8 +496,7 @@ function CustomDestinationList() {
   const { addCustomDest, store } = useStreamSettings();
 
   const editCustomDestMode = store.useState(s => s.editCustomDestMode);
-  const { isPrime, customDestinations } = useVuex(() => ({
-    isPrime: Services.UserService.isPrime,
+  const { customDestinations } = useVuex(() => ({
     customDestinations: Services.StreamingService.views.savedSettings.customDestinations,
   }));
 
@@ -633,7 +504,6 @@ function CustomDestinationList() {
   const isEditMode = editCustomDestMode !== false;
   const shouldShowAddForm = editCustomDestMode === true;
   const canAddMoreDestinations = destinations.length < 5;
-  const shouldShowPrimeLabel = !isPrime && destinations.length > 0;
 
   return (
     <div className={styles.customDestinations}>
@@ -643,24 +513,16 @@ function CustomDestinationList() {
         ))}
       </div>
       {!isEditMode && canAddMoreDestinations && (
-        <a className={styles.addDestinationBtn} onClick={() => addCustomDest(shouldShowPrimeLabel)}>
+        <a className={styles.addDestinationBtn} onClick={() => addCustomDest()}>
           <i className={cx('fa fa-plus', styles.plus)} />
           <span>{$t('Add Custom Destination')}</span>
-
-          {shouldShowPrimeLabel ? (
-            <ButtonHighlighted
-              name="customDestUltraBtn"
-              onClick={() => addCustomDest(true)}
-              filled
-              text={$t('Ultra')}
-              icon={<UltraIcon type="simple" />}
-              className={styles.ultraText}
-            />
-          ) : (
-            <div className={styles.ultra} />
-          )}
         </a>
       )}
+      <p>
+        {$t(
+          'You can multistream to Kick, Facebook, Instagram, TikTok, X, Trovo, DLive and Rumble with the server address and stream key they give you.',
+        )}
+      </p>
       {!canAddMoreDestinations && <p>{$t('Maximum custom destinations has been added')}</p>}
       {shouldShowAddForm && <CustomDestForm />}
     </div>

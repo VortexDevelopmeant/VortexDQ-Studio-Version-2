@@ -1015,7 +1015,7 @@ export class SceneCollectionsService extends Service implements ISceneCollection
     const collection = this.collections.find(coll => coll.id === id);
     if (collection == null) return;
 
-    if (collection.serverId && this.userService.isLoggedIn) {
+    if (collection.serverId && this.userService.hasCloud) {
       const coll = await this.serverApi.fetchSceneCollection(collection.serverId);
 
       if (coll.scene_collection.data) {
@@ -1259,7 +1259,7 @@ export class SceneCollectionsService extends Service implements ISceneCollection
     const collection = this.collections.find(coll => coll.id === id);
 
     if (collection) {
-      if (collection.serverId && this.userService.isLoggedIn) {
+      if (collection.serverId && this.userService.hasCloud) {
         this.serverApi
           .makeSceneCollectionActive(collection.serverId)
           .catch(e => console.warn('Failed setting active collection'));
@@ -1452,7 +1452,7 @@ export class SceneCollectionsService extends Service implements ISceneCollection
 
       let operatingSystem = getOS();
 
-      // Empty data means that the collection was created from the Streamlabs
+      // Empty data means that the collection was created from the VortexDQ
       // dashboard and does not currently have any scenes assoicated with it.
       // The first time we try to load this collection, we will initialize it
       // with some scenes.
@@ -1500,7 +1500,7 @@ export class SceneCollectionsService extends Service implements ISceneCollection
 
   canSync(): boolean {
     return (
-      this.userService.isLoggedIn &&
+      this.userService.hasCloud &&
       !this.appService.state.argv.includes('--nosync') &&
       !process.argv.includes('--nosync')
     );

@@ -107,6 +107,14 @@ export class GuestCamProperties extends ReactComponent {}
 
 @Component({
   props: {
+    name: { default: 'StreamAlerts' },
+    wrapperStyles: { default: () => ({ height: '100%' }) },
+  },
+})
+export class StreamAlerts extends ReactComponent {}
+
+@Component({
+  props: {
     name: { default: 'IconLibraryProperties' },
     wrapperStyles: { default: () => ({ height: '100%' }) },
   },

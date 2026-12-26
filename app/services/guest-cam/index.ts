@@ -1,1150 +1,658 @@
-import { authorizedHeaders, jfetch } from 'util/requests';
-import { importSocketIOClient } from 'util/slow-imports';
-import { InitAfter, Inject, mutation, StatefulService, Service, ViewHandler } from 'services/core';
-import { UserService } from 'services/user';
-import uuid from 'uuid/v4';
-import { SourcesService } from 'services/sources';
-import { ScenesService } from 'services/scenes';
-import { EFilterDisplayType, SourceFiltersService } from 'services/source-filters';
-import { Subject } from 'rxjs';
-import { HardwareService } from 'services/hardware';
-import { Producer } from './producer';
-import { Consumer } from './consumer';
-import { byOS, OS } from 'util/operating-systems';
-import { Mutex } from 'util/mutex';
-import Utils from 'services/utils';
-import { AudioService, E_AUDIO_CHANNELS } from 'services/audio';
+import crypto from 'crypto';
+import { ObjectSchema } from 'realm';
 import {
+  AudioService,
   NotificationsService,
   SceneCollectionsService,
-  UrlService,
-  StreamingService,
-  UsageStatisticsService,
-  AppService,
-  DismissablesService,
-  IncrementalRolloutService,
+  VortexdqAccountService,
 } from 'app-services';
-import { ENotificationType } from 'services/notifications';
-import { $t } from 'services/i18n';
+import { E_AUDIO_CHANNELS } from 'services/audio';
 import { JsonrpcService } from 'services/api/jsonrpc';
-import { EStreamingState } from 'services/streaming';
-import Vue from 'vue';
-import { EDismissable } from 'services/dismissables';
-import { EAvailableFeatures } from 'services/incremental-rollout';
-import { assertIsDefined } from 'util/properties-type-guards';
+import { InitAfter, Inject, Service } from 'services/core';
+import { $t } from 'services/i18n';
+import { ENotificationType } from 'services/notifications';
+import { RealmObject } from 'services/realm';
+import { ScenesService } from 'services/scenes';
+import { Source, SourcesService } from 'services/sources';
+import { VORTEXDQ_SITE, vortexdqApi } from 'util/vortexdq-api';
+import { EMonitoringType } from '../../../obs-api';
+import { HostMicrophone } from './microphone';
+import { GuestRelay, IRelayMessage } from './relay';
+import { GUEST_VIEW_URL, isGuestUrl } from './source-url';
 
-/**
- * This is in actuality a big data blob at runtime, the shape
- * of which we don't care about. This effectively implements this
- * as an opaque type that we don't do anything to and just pass along.
- */
-export type TConnectParams = { __type: 'ConnectParams' };
+const JOIN_URL = `${VORTEXDQ_SITE}/studio/join`;
+const INVITE_LIFETIME = 24 * 60 * 60 * 1000;
+/** Media credentials last 12 hours. Guests that reconnect get new ones well before that. */
+const CREDENTIALS_MAX_AGE = 6 * 60 * 60 * 1000;
+/** Guest names come from the guest, so they are cut off before they are shown anywhere */
+const MAX_NAME_LENGTH = 80;
+const MAX_WAITING_GUESTS = 20;
 
-/**
- * Interface describing the various functions and expected return values
- * we can make to the plugin using `callHandler`
- */
-export interface IObsReturnTypes {
-  func_create_send_transport: {};
-  func_load_device: {};
-  func_create_audio_producer: {
-    produce_params?: {
-      rtpParameters: unknown;
-      kind: string;
-      transportId: string;
-    };
-    connect_params?: TConnectParams;
-  };
-  func_create_video_producer: {
-    produce_params?: {
-      rtpParameters: unknown;
-      kind: string;
-      transportId: string;
-    };
-    connect_params?: TConnectParams;
-  };
-  func_connect_result: {
-    produce_params: {
-      rtpParameters: unknown;
-      kind: string;
-      transportId: string;
-    };
-  };
-  func_produce_result: {};
-  func_create_receive_transport: {};
-  func_video_consumer_response: {
-    connect_params: TConnectParams;
-  };
-  func_audio_consumer_response: {
-    connect_params: TConnectParams;
-  };
-  func_stop_consumer: {};
-  func_stop_sender: {};
-  func_stop_receiver: {};
-  func_stop_producer: {};
-  func_reset_device: {};
-}
+/** waiting: asked to join. connecting: let in, no picture yet. live: sending. */
+export type TGuestStatus = 'waiting' | 'connecting' | 'live' | 'offline';
 
-interface IRoomResponse {
-  room: string;
-  hash: string;
-}
-
-interface IIoConfigResponse {
+export interface IGuestInvite {
+  id: string;
   url: string;
-  token: string;
-  host: {
-    name: string;
-    maxGuests: number;
-  };
-}
-
-type TWebRTCSocketEvent =
-  | IProducerCreatedEvent
-  | IConsumerCreatedEvent
-  | IConsumerTrackEvent
-  | IConsumerDestroyedEvent;
-
-/**
- * Contains all the information about a guest we get from
- * the server whenever a new guest joins.
- */
-export interface IRemoteProducer {
-  audioId: string;
-  name: string;
-  socketId: string;
-  streamId: string;
-  type: string;
-  videoId: string;
-}
-
-interface IProducerCreatedEvent {
-  type: 'producerCreated';
-  data: IRemoteProducer;
-}
-
-export interface IConsumerCreatedEvent {
-  type: 'consumerCreated';
-  data: {
-    dtlsParameters: unknown;
-    iceCandidates: unknown;
-    iceParameters: unknown;
-    id: string;
-    socketId: string;
-    streamId: string;
-  };
-}
-
-export interface IConsumerTrackEvent {
-  type: 'consumerTrack';
-  data: {
-    kind: 'audio' | 'video';
-    paused: boolean;
-    producerId: string;
-    id: string;
-  };
-}
-
-// TODO: What does this look like?
-interface IConsumerDestroyedEvent {
-  type: 'consumerDestroyed';
-  data: {
-    socketId: string;
-    streamId: string;
-  };
-}
-
-interface ISocketAuthResponse {
-  success: boolean;
-  rtpCapabilities: unknown;
-}
-
-interface ITurnConfig {
-  expires_at: number;
-  credential: string;
-  urls: string[];
-  username: string;
+  expiresAt: number;
+  /** Name of the guest who used the link. Each link works for one guest. */
+  usedBy: string;
 }
 
 export interface IGuest {
-  remoteProducer: IRemoteProducer;
-  sourceId?: string;
-  showOnStream: boolean;
-  notificationId: number;
+  id: string;
+  name: string;
+  status: TGuestStatus;
+  visible: boolean;
+  sourceId: string;
 }
 
-interface IGuestCamServiceState {
-  produceOk: boolean;
-  videoSourceId: string;
-  audioSourceId: string;
-  screenshareSourceId: string;
-  inviteHash: string;
-
-  guests: IGuest[];
-
-  /**
-   * If we are connecting to as a guest to someone else's stream, this will
-   * be set to the hash.
-   */
-  joinAsGuestHash: string | null;
-
-  /**
-   * Name of the host of the room
-   */
-  hostName: string;
-
-  /**
-   * Number includes the host
-   */
-  maxGuests: number;
+interface IStreamCredentials {
+  stream: string;
+  publishToken: string;
+  readToken: string;
+  issuedAt: number;
 }
 
-class GuestCamViews extends ViewHandler<IGuestCamServiceState> {
-  get videoSourceId() {
-    return this.state.videoSourceId;
-  }
-
-  get videoSource() {
-    return this.getServiceViews(SourcesService).getSource(this.videoSourceId);
-  }
-
-  get audioSourceId() {
-    return this.state.audioSourceId;
-  }
-
-  get audioSource() {
-    return this.getServiceViews(SourcesService).getSource(this.audioSourceId);
-  }
-
-  get screenshareSourceId() {
-    return this.state.screenshareSourceId;
-  }
-
-  get screenshareSource() {
-    return this.getServiceViews(SourcesService).getSource(this.screenshareSourceId);
-  }
-
-  get sources() {
-    return this.getServiceViews(SourcesService).getSourcesByType('mediasoupconnector');
-  }
-
-  get sourceId() {
-    return this.sources[0]?.sourceId;
-  }
-
-  get source() {
-    return this.getServiceViews(SourcesService).getSource(this.sourceId);
-  }
-
-  get deflection() {
-    return this.getServiceViews(AudioService).getSource(this.sourceId).fader.deflection;
-  }
-
-  get inviteUrl() {
-    return `https://join.streamlabs.com/j/${this.state.inviteHash}`;
-  }
-
-  get guestVisible() {
-    return !this.source?.forceHidden;
-  }
-
-  /**
-   * A list of sources which don't currently have a guest assigned
-   */
-  get vacantSources() {
-    return this.sources.filter(source => {
-      return this.state.guests.every(guest => guest.sourceId !== source.sourceId);
-    });
-  }
-
-  getGuestByStreamId(streamId: string) {
-    return this.state.guests.find(g => g.remoteProducer.streamId === streamId);
-  }
-
-  getSourceForGuest(streamId: string) {
-    const guest = this.getGuestByStreamId(streamId);
-    if (!guest) return null;
-    if (!guest.sourceId) return null;
-
-    return this.getServiceViews(SourcesService).getSource(guest.sourceId);
-  }
-
-  getGuestBySourceId(sourceId: string) {
-    return this.state.guests.find(g => g.sourceId === sourceId);
-  }
+interface IGuestConnection extends IGuest {
+  inviteId: string;
+  requestId: string;
+  notificationId?: number;
+  credentials?: IStreamCredentials;
 }
 
-@InitAfter('SceneCollectionsService')
-export class GuestCamService extends StatefulService<IGuestCamServiceState> {
-  @Inject() userService: UserService;
-  @Inject() sourcesService: SourcesService;
-  @Inject() scenesService: ScenesService;
-  @Inject() sourceFiltersService: SourceFiltersService;
-  @Inject() hardwareService: HardwareService;
-  @Inject() sceneCollectionsService: SceneCollectionsService;
-  @Inject() notificationsService: NotificationsService;
-  @Inject() jsonrpcService: JsonrpcService;
-  @Inject() urlService: UrlService;
-  @Inject() streamingService: StreamingService;
-  @Inject() usageStatisticsService: UsageStatisticsService;
-  @Inject() appService: AppService;
-  @Inject() dismissablesService: DismissablesService;
-  @Inject() incrementalRolloutService: IncrementalRolloutService;
-
-  static initialState: IGuestCamServiceState = {
-    produceOk: false,
-    videoSourceId: '',
-    audioSourceId: '',
-    screenshareSourceId: '',
-    inviteHash: '',
-    guests: [],
-    joinAsGuestHash: null,
-    hostName: null,
-    maxGuests: 2,
+class GuestInviteInfo extends RealmObject {
+  static schema: ObjectSchema = {
+    name: 'GuestInviteInfo',
+    embedded: true,
+    properties: {
+      id: 'string',
+      url: 'string',
+      expiresAt: 'double',
+      usedBy: { type: 'string', default: '' },
+    },
   };
+}
 
-  get views() {
-    return new GuestCamViews(this.state);
-  }
+GuestInviteInfo.register();
 
-  /**
-   * Event bus for various utility classes to subscribe/unsubscribe
-   * from webrtc events coming over the socket.
-   */
-  webrtcEvent = new Subject<TWebRTCSocketEvent>();
+class GuestInfo extends RealmObject {
+  static schema: ObjectSchema = {
+    name: 'GuestInfo',
+    embedded: true,
+    properties: {
+      id: 'string',
+      name: 'string',
+      status: 'string',
+      visible: { type: 'bool', default: false },
+      sourceId: { type: 'string', default: '' },
+    },
+  };
+}
 
-  io: SocketIOClientStatic;
-  socket: SocketIOClient.Socket;
-  room: string;
-  auth: ISocketAuthResponse;
+GuestInfo.register();
 
-  producer: Producer;
-  consumer: Consumer;
+class GuestCamServiceState extends RealmObject {
+  connected: boolean;
+  invites: IGuestInvite[];
+  guests: IGuest[];
+  /** Whether guests hear the host's microphone */
+  micEnabled: boolean;
+  micDeviceId: string;
+  micError: boolean;
 
-  /**
-   * The mediasoup plugin will get in a bad state if we try setting
-   * up the consumer while the producer is being set up. This mutex
-   * ensures that only one operation accesses the plugin at a time.
-   */
-  pluginMutex = new Mutex();
+  static schema: ObjectSchema = {
+    name: 'GuestCamServiceState',
+    properties: {
+      connected: { type: 'bool', default: false },
+      invites: { type: 'list', objectType: 'GuestInviteInfo', default: [] as GuestInviteInfo[] },
+      guests: { type: 'list', objectType: 'GuestInfo', default: [] as GuestInfo[] },
+      micEnabled: { type: 'bool', default: true },
+      micDeviceId: { type: 'string', default: '' },
+      micError: { type: 'bool', default: false },
+    },
+  };
+}
 
-  /**
-   * Used to ensure we don't try to clean up or start a new socket
-   * connect while we are in the process of initializing it.
-   */
-  socketMutex = new Mutex();
+GuestCamServiceState.register();
 
-  turnConfig: ITurnConfig;
+/**
+ * Brings guests into the show with an invite link. Guests join from their browser at
+ * vortexdq.com/studio/join, without an account or an install.
+ *
+ * - The link holds a one-time code after the `#`, which browsers don't send to web servers. Only
+ *   its SHA-256 digest is registered with VortexDQ.
+ * - The guest's request arrives over the relay (`GuestRelay`) and waits for the host's approval.
+ * - An approved guest sends audio and video to the VortexDQ media server. A browser source in the
+ *   scene plays it. It stays hidden and muted until the host shows the guest.
+ * - Guests get each other's feeds and the host's microphone, so everyone can talk.
+ *
+ * The web pages are in `web/guest`.
+ */
+@InitAfter('SceneCollectionsService')
+export class GuestCamService extends Service {
+  @Inject() private vortexdqAccountService: VortexdqAccountService;
+  @Inject() private sourcesService: SourcesService;
+  @Inject() private scenesService: ScenesService;
+  @Inject() private sceneCollectionsService: SceneCollectionsService;
+  @Inject() private notificationsService: NotificationsService;
+  @Inject() private jsonrpcService: JsonrpcService;
+  @Inject() private audioService: AudioService;
+
+  state = GuestCamServiceState.inject();
+
+  private relay = new GuestRelay(() => this.vortexdqAccountService.getAccessToken());
+  private guests = new Map<string, IGuestConnection>();
+  private invites: IGuestInvite[] = [];
+  /** Guests the host removed. They need a new link to come back. */
+  private removedGuests = new Set<string>();
+
+  private microphone: HostMicrophone | null = null;
+  private micCredentials: IStreamCredentials | null = null;
 
   init() {
     super.init();
 
-    this.sourcesService.sourceRemoved.subscribe(s => {
-      if (s.type === 'mediasoupconnector') {
-        // Make sure source is unassigned
-        const guest = this.views.getGuestBySourceId(s.sourceId);
-
-        if (guest) {
-          this.setGuestSource(guest.remoteProducer.streamId, null);
-        }
-
-        // Only clean up if this is the last mediasoup source
-        // There is no use case for multiple sources right now, but
-        // we shouldn't break in this scenario
-        if (this.sourcesService.views.getSourcesByType('mediasoupconnector').length) return;
-
-        this.cleanUpSocketConnection();
-      }
-    });
-
-    // Make sure we do this after every single load of the scene collection.
-    // This will ensure that if the scene collection did not contain valid
-    // sources, we will choose the best ones we can.
-    this.sceneCollectionsService.collectionSwitched.subscribe(() => {
-      this.findDefaultSources();
-    });
-
-    // Stop screen sharing if the user switches scenes as the source might not be available in the new scene
-    // TODO: consider checking if the source is in the new scene and don't stop sharing if so, might be expensive
-    this.scenesService.sceneSwitched.subscribe(() => {
-      if (this.views.screenshareSource) {
-        this.setScreenshareSource(null);
-      }
-    });
-
-    this.streamingService.streamingStatusChange.subscribe(status => {
-      if ([EStreamingState.Live, EStreamingState.Offline].includes(status)) {
-        this.emitStreamingStatus();
-      }
-
-      if (status === EStreamingState.Offline) {
-        this.streamRecorded = false;
-      }
-
-      if (status === EStreamingState.Live) {
-        this.recordStreamAnalytics();
-      }
-    });
-
-    this.incrementalRolloutService.featuresReady.then(() => {
-      if (this.appService.state.onboarded) {
-        // If this is a new user, they should never see this notification. It's only for
-        // existing users who are newly rolled out to.
-        this.dismissablesService.dismiss(EDismissable.CollabCamRollout);
-      } else if (
-        this.incrementalRolloutService.views.featureIsEnabled(
-          EAvailableFeatures.guestCamProduction,
-        ) &&
-        this.dismissablesService.views.shouldShow(EDismissable.CollabCamRollout)
-      ) {
-        this.dismissablesService.dismiss(EDismissable.CollabCamRollout);
-        this.notificationsService.push({
-          type: ENotificationType.SUCCESS,
-          lifeTime: -1,
-          message: $t('You now have access to Collab Cam!'),
-          action: this.jsonrpcService.createRequest(
-            Service.getResourceId(this.sourcesService),
-            'showGuestCamProperties',
-          ),
-        });
-      }
-    });
-
-    this.userService.userLogout.subscribe(() => {
-      this.SET_MAX_GUESTS(2);
-      this.SET_PRODUCE_OK(false);
-      this.cleanUpSocketConnection();
-    });
-  }
-
-  findDefaultSources() {
-    if (
-      !this.state.audioSourceId ||
-      !this.sourcesService.views.getSource(this.state.audioSourceId)
-    ) {
-      // Check input channels first
-      let audioSource = [
-        E_AUDIO_CHANNELS.INPUT_1,
-        E_AUDIO_CHANNELS.INPUT_2,
-        E_AUDIO_CHANNELS.INPUT_3,
-      ]
-        .map(channel => {
-          return this.sourcesService.views.getSourceByChannel(channel);
-        })
-        .find(s => s);
-
-      // Fall back to *any* audio source
-      if (!audioSource) {
-        const sourceType = byOS({
-          [OS.Windows]: 'wasapi_input_capture',
-          [OS.Mac]: 'coreaudio_input_capture',
-        });
-
-        audioSource = this.sourcesService.views.sources.find(s => s.type === sourceType);
-      }
-
-      if (audioSource) this.SET_AUDIO_SOURCE(audioSource.sourceId);
-    }
-
-    if (
-      !this.state.videoSourceId ||
-      !this.sourcesService.views.getSource(this.state.videoSourceId)
-    ) {
-      const sourceType = byOS({ [OS.Windows]: 'dshow_input', [OS.Mac]: 'macos_avcapture' });
-      const videoSource = this.sourcesService.views.sources.find(s => s.type === sourceType);
-
-      if (videoSource) this.SET_VIDEO_SOURCE(videoSource.sourceId);
-    }
-  }
-
-  emitStreamingStatus() {
-    if (!this.socket) return;
-
-    this.socket.emit('message', {
-      target: '*',
-      type: 'streamingStatusChange',
-      data: {
-        live: this.streamingService.views.streamingStatus === EStreamingState.Live,
-        chatUrl: this.streamingService.views.chatUrl,
-      },
-    });
-  }
-
-  emitGuestStatus(streamId: string, visible: boolean) {
-    this.socket.emit('message', {
-      target: '*',
-      type: 'guestStatus',
-      data: {
-        streamId,
-        visible,
-      },
-    });
-  }
-
-  async getSocketConfig() {
-    const roomUrl = this.urlService.getStreamlabsApi('streamrooms/current');
-    const roomResult = await jfetch<IRoomResponse>(roomUrl, {
-      headers: authorizedHeaders(this.userService.views.auth.apiToken),
-    });
-
-    this.log('Room result', roomResult);
-
-    this.SET_INVITE_HASH(roomResult.hash);
-
-    this.room = roomResult.room;
-
-    let ioConfigResult: IIoConfigResponse;
-
-    if (Utils.env.SLD_GUEST_CAM_HASH ?? this.state.joinAsGuestHash) {
-      const url = this.urlService.getStreamlabsApi(
-        `streamrooms/io/config/${Utils.env.SLD_GUEST_CAM_HASH ?? this.state.joinAsGuestHash}`,
-      );
-      ioConfigResult = await jfetch<IIoConfigResponse>(url);
-    } else {
-      const ioConfigUrl = this.urlService.getStreamlabsApi('streamrooms/io/config');
-      ioConfigResult = await jfetch<IIoConfigResponse>(ioConfigUrl, {
-        headers: authorizedHeaders(this.userService.views.auth.apiToken),
-      });
-    }
-
-    this.log('io Config Result', ioConfigResult);
-
-    this.SET_HOST_NAME(ioConfigResult.host.name);
-    this.SET_MAX_GUESTS(ioConfigResult.host.maxGuests);
-
-    return ioConfigResult;
-  }
-
-  async startListeningForGuests() {
-    await this.socketMutex.do(async () => {
-      if (!this.state.produceOk && !this.state.joinAsGuestHash) return;
-
-      if (this.socket) return;
-
-      if (!this.userService.views.isLoggedIn) return;
-
-      const ioConfigResult = await this.getSocketConfig();
-
-      await this.openSocketConnection(ioConfigResult.url, ioConfigResult.token);
-    });
-  }
-
-  async regenerateInviteLink() {
-    const regenerateUrl = this.urlService.getStreamlabsApi('streamrooms/regenerate');
-    const regenerateResult = await jfetch<{ hash: string }>(regenerateUrl, {
-      headers: authorizedHeaders(this.userService.views.auth.apiToken),
-      method: 'POST',
-    });
-    this.SET_INVITE_HASH(regenerateResult.hash);
-  }
-
-  /**
-   * This should be called when we are attempting to join somebody else's
-   * stream as a guest.
-   * @param inviteHash The invite code of the room to join
-   */
-  async joinAsGuest(inviteHash: string) {
-    if (!inviteHash) return;
-
-    await this.cleanUpSocketConnection();
-    this.SET_JOIN_AS_GUEST(inviteHash);
-    this.SET_PRODUCE_OK(false);
-    if (this.views.sourceId) {
-      await this.startListeningForGuests();
-      this.sourcesService.showGuestCamPropertiesBySourceId(this.views.sourceId);
-    } else {
-      // User will be prompted to add a source
-      this.sourcesService.showGuestCamProperties();
-    }
-  }
-
-  async setProduceOk() {
-    this.SET_PRODUCE_OK(true);
-
-    // We've already called these methods once in `joinAsGuest`, avoid doing it again
-    if (!this.state.inviteHash) {
-      await this.cleanUpSocketConnection();
-      await this.startListeningForGuests();
-    }
-
-    // If a guest is already connected and we are not yet producing, start doing so now.
-    // If we are joined as a guest, we should also start producing first.
-    if (!this.producer && (this.consumer || this.state.joinAsGuestHash)) {
-      this.startProducing();
-    }
-  }
-
-  /**
-   * The main function to connect to the remote service with A/V.
-   * The following will happen:
-   * - We will ensure sources/filters are set up properly
-   * - We will start sending A/V to the remote server
-   */
-  async startProducing() {
-    // TODO: What happens if the producer isn't working?
-    if (this.producer) return;
-
-    // Don't hold up starting the producer if the filters can't be created
-    try {
-      this.ensureSourceAndFilters();
-    } catch (e: unknown) {
-      this.log('Unable to ensure filters but continuing with producer creation', e);
-    }
-
-    // It doesn't matter which source we produce from, so just pick the first one
-    this.producer = new Producer(this.views.sources[0].sourceId);
-
-    await this.producer.addStream('camera', this.views.videoSourceId, this.views.audioSourceId);
-
-    if (this.views.screenshareSource) {
-      await this.producer.addStream('screenshare', this.views.screenshareSourceId);
-    }
-  }
-
-  stopProducing() {
-    this.producer.destroy();
-    this.producer = null;
-  }
-
-  /**
-   * Ensures the following:
-   * - We have at least 1 guest cam source
-   * - Removes all existing filters
-   */
-  private ensureSourceAndFilters() {
-    if (!this.views.sourceId) {
-      throw new Error('Tried to start producer but mediasoup source does not exist');
-    }
-
-    // Remove all existing mediasoup filters
-    Object.keys(this.sourceFiltersService.state.filters).forEach(sourceId => {
-      this.sourceFiltersService.views.filtersBySourceId(sourceId, true).forEach(filter => {
-        if (['mediasoupconnector_afilter', 'mediasoupconnector_vfilter'].includes(filter.type)) {
-          this.sourceFiltersService.remove(sourceId, filter.name);
-        }
-      });
-    });
-  }
-
-  async getTurnConfig() {
-    if (this.turnConfig && this.turnConfig.expires_at > Date.now()) {
-      return this.turnConfig;
-    }
-
-    let turnConfigResult: ITurnConfig;
-
-    if (Utils.env.SLD_GUEST_CAM_HASH ?? this.state.joinAsGuestHash) {
-      const url = this.urlService.getStreamlabsApi(
-        `streamrooms/turn/config/${Utils.env.SLD_GUEST_CAM_HASH ?? this.state.joinAsGuestHash}`,
-      );
-      turnConfigResult = await jfetch<ITurnConfig>(url);
-    } else {
-      const turnConfigUrl = this.urlService.getStreamlabsApi('streamrooms/turn/config');
-      turnConfigResult = await jfetch<ITurnConfig>(turnConfigUrl, {
-        headers: authorizedHeaders(this.userService.views.auth.apiToken),
-      });
-    }
-
-    this.log('Fetched new TURN config', turnConfigResult);
-
-    return turnConfigResult;
-  }
-
-  async openSocketConnection(url: string, token: string) {
-    // dynamically import socket.io because it takes to much time to import it on startup
-    if (!this.io) {
-      this.io = (await importSocketIOClient()).default;
-    }
-
-    if (this.socket) {
-      this.socket.disconnect();
-    }
-
-    this.socket = this.io(url, {
-      transports: ['websocket'],
-      reconnectionDelay: 5000,
-      reconnectionDelayMax: 20000,
-      timeout: 5000,
-    });
-
-    this.socket.on('connect', async () => {
-      this.log('Socket Connected');
-
-      this.auth = await this.authenticateSocket(token);
-      this.log('Socket Authenticated', this.auth);
-
-      // this.views.source.updateSettings({ room: this.room });
-      this.views.sources.forEach(source => {
-        source.updateSettings({ room: this.room });
-      });
-
-      // It doesn't matter which source we call this on
-      this.makeObsRequest(
-        this.views.sources[0].sourceId,
-        'func_load_device',
-        this.auth.rtpCapabilities,
+    this.relay.message.subscribe(message => {
+      this.handleMessage(message).catch((e: unknown) =>
+        console.error('[Guests] Could not handle a message', message.data.event, e),
       );
     });
-    this.socket.on('connect_error', (e: any) => this.log('Connection Error', e));
-    this.socket.on('connect_timeout', () => this.log('Connection Timeout'));
-    this.socket.on('error', () => this.log('Socket Error'));
-    this.socket.on('disconnect', this.handleDisconnect.bind(this));
-    this.socket.on('webrtc', (e: TWebRTCSocketEvent) => this.onWebRTC(e));
-  }
+    this.relay.connected.subscribe(connected => this.setState({ connected }));
 
-  handleDisconnect(reason: string) {
-    this.log('Socket Disconnected!', 'reason: ', reason);
+    this.vortexdqAccountService.signedIn.subscribe(() => this.relay.start());
+    this.vortexdqAccountService.signedOut.subscribe(() => this.reset());
+    if (this.vortexdqAccountService.state.signedIn) this.relay.start();
 
-    if (reason === 'io server disconnect') {
-      // the disconnection was initiated by the server, we need to try to reconnect manually
-      // assuming this is the behavior we get when token expires, before that, we should
-      // regen the URL
-      this.getSocketConfig().then(ioConfigResult => {
-        this.openSocketConnection(ioConfigResult.url, ioConfigResult.token);
+    this.sourcesService.sourceRemoved.subscribe(source => {
+      this.guests.forEach(guest => {
+        if (guest.sourceId !== source.sourceId) return;
+        this.updateGuest(guest, { sourceId: '', visible: false });
+        this.sendVisibility(guest);
       });
-
-      return;
-    }
-
-    if (this.consumer) {
-      this.consumer.destroy();
-      this.consumer = null;
-    }
-
-    if (this.producer) {
-      this.producer.destroy();
-      this.producer = null;
-    }
-
-    this.CLEAR_GUESTS();
-  }
-
-  onWebRTC(event: TWebRTCSocketEvent) {
-    this.log('WebRTC Event', event);
-
-    this.webrtcEvent.next(event);
-
-    if (event.type === 'producerCreated') {
-      this.onGuestJoin(event);
-    } else if (event.type === 'consumerDestroyed') {
-      this.onGuestLeave(event);
-    }
-  }
-
-  async onGuestJoin(event: IProducerCreatedEvent) {
-    if (this.socket.id === event.data.socketId) {
-      this.log('onProducerCreated fired - ignoring our own producer');
-      return;
-    }
-
-    if (this.disconnectedStreamIds.includes(event.data.streamId)) {
-      this.log(`Ignoring previously disconnected stream id ${event.data.streamId}`);
-      return;
-    }
-
-    this.log('New guest joined', event);
-
-    // If we have a vacant source, assign the guest now
-    const vacantSources = this.views.vacantSources;
-    const sourceId = vacantSources.length ? vacantSources[0].sourceId : undefined;
-
-    const notif = this.notificationsService.push({
-      type: ENotificationType.SUCCESS,
-      lifeTime: -1,
-      message: $t('A guest has joined - click to show'),
-      action: this.jsonrpcService.createRequest(
-        Service.getResourceId(this.sourcesService),
-        'showGuestCamPropertiesBySourceId',
-        this.views.sourceId,
-      ),
     });
 
-    this.ADD_GUEST({
-      remoteProducer: event.data,
-      sourceId,
-      showOnStream: false,
-      notificationId: notif.id,
-    });
-
-    // If we're allowed to produce, we should start producing right now
-    if (!this.producer && this.state.produceOk) {
-      this.startProducing();
-    }
-
-    if (!this.consumer) {
-      this.consumer = new Consumer(this.views.sources[0].sourceId);
-    }
-
-    this.consumer.addGuest(event.data);
-
-    if (sourceId) {
-      this.setGuestSource(event.data.streamId, sourceId);
-    }
-
-    this.emitStreamingStatus();
-    this.recordStreamAnalytics();
-    this.recordGuestAnalytics();
-    this.usageStatisticsService.recordFeatureUsage('CollabCam');
-  }
-
-  /**
-   * Mark's a guests join notification as read
-   * @param streamId the stream id of the guest
-   */
-  markGuestAsRead(streamId: string) {
-    const guest = this.views.getGuestByStreamId(streamId);
-
-    if (!guest) return;
-
-    this.notificationsService.markAsRead(guest.notificationId);
-  }
-
-  setGuestSource(streamId: string, sourceId: string | null) {
-    const guest = this.views.getGuestByStreamId(streamId);
-
-    if (!guest) return;
-
-    const guestConsumer = this.consumer.guests.find(
-      g => g.opts.remoteProducer.streamId === streamId,
+    [
+      this.sourcesService.sourceAdded,
+      this.sourcesService.sourceUpdated,
+      this.sourcesService.sourceRemoved,
+    ].forEach(change =>
+      change.subscribe(source => {
+        // Only Desktop Audio and the like are on a channel
+        if (source.channel) this.updateMonitoring();
+      }),
     );
 
-    if (!guestConsumer) return;
-
-    const source = this.sourcesService.views.getSource(sourceId);
-
-    if (source) {
-      // If there's already a guest connected on this source, we need
-      // to unassign it.
-      const existingGuest = this.views.getGuestBySourceId(sourceId);
-
-      if (existingGuest) {
-        const existingConsumer = this.consumer.findGuestByStreamId(
-          existingGuest.remoteProducer.streamId,
-        );
-
-        if (existingConsumer) {
-          existingConsumer.setSource();
-        }
-
-        this.UPDATE_GUEST(existingGuest.remoteProducer.streamId, { sourceId: null });
-      }
-
-      source.setForceHidden(!guest.showOnStream);
-      source.setForceMuted(!guest.showOnStream);
-    }
-
-    guestConsumer.setSource(sourceId);
-    this.UPDATE_GUEST(streamId, { sourceId });
-  }
-
-  disconnectedStreamIds: string[] = [];
-
-  /**
-   * Disconnects the currently connected guest
-   */
-  async disconnectGuest(streamId: string, kick = false) {
-    const guest = this.views.getGuestByStreamId(streamId);
-
-    if (guest) {
-      if (kick) {
-        this.socket.emit('message', {
-          target: '*',
-          type: 'kick',
-          data: { streamId },
-        });
-
-        // TODO: Need to implement kick message handling on guest page
-        this.disconnectedStreamIds.push(guest.remoteProducer.streamId);
-      }
-
-      if (this.consumer) {
-        this.consumer.removeGuest(guest.remoteProducer.streamId);
-      }
-
-      this.REMOVE_GUEST(guest.remoteProducer.streamId);
-    }
-
-    if (this.state.guests.length === 0) {
-      await this.cleanUpSocketConnection();
-      await this.startListeningForGuests();
-    }
-  }
-
-  /**
-   * Should only be called if we are joining from Desktop as a guest.
-   * Will disconnect from the host and rejoin our own room.
-   */
-  async disconnectFromHost() {
-    if (!this.state.joinAsGuestHash) return;
-
-    this.SET_JOIN_AS_GUEST(null);
-    await this.cleanUpSocketConnection();
-    await this.startListeningForGuests();
-  }
-
-  async cleanUpSocketConnection() {
-    await this.socketMutex.synchronize();
-
-    if (!this.socket) return;
-
-    if (this.consumer) {
-      this.consumer.destroy();
-      this.consumer = null;
-    }
-
-    // Also stop sending our mic/video
-    // When we do multi-guest this will need to change
-    if (this.producer) {
-      this.producer.destroy();
-      this.producer = null;
-    }
-
-    // Disconnect the socket and reset the native mediasoup transceiver so the
-    // next session starts from a clean device. Without the reset, the singleton
-    // transceiver in mediasoup-connector retains m_device across sessions and
-    // every subsequent func_load_device call hits the "Device already exists"
-    // early-return path, leaving stale WebRTC state in place.
-    this.socket.disconnect();
-    this.socket = null;
-
-    const sourceForReset = this.views.sources[0];
-    if (sourceForReset) {
-      this.makeObsRequest(sourceForReset.sourceId, 'func_reset_device');
-    }
-
-    this.CLEAR_GUESTS();
-  }
-
-  setVisibility(sourceId: string, visible: boolean) {
-    const source = this.sourcesService.views.getSource(sourceId);
-    if (!source) return;
-
-    source.setForceHidden(!visible);
-    source.setForceMuted(!visible);
-
-    const guest = this.views.getGuestBySourceId(sourceId);
-    this.UPDATE_GUEST(guest.remoteProducer.streamId, { showOnStream: visible });
-    this.emitGuestStatus(guest.remoteProducer.streamId, visible);
-  }
-
-  async onGuestLeave(event: IConsumerDestroyedEvent) {
-    this.log('Guest left', event);
-
-    this.disconnectGuest(event.data.streamId);
-  }
-
-  async authenticateSocket(token: string): Promise<ISocketAuthResponse> {
-    return new Promise(r => {
-      this.socket.emit(
-        'authenticate',
-        { token, username: this.userService.views.platform.username },
-        r,
-      );
-    });
-  }
-
-  sendWebRTCRequest(data: Object) {
-    return new Promise(resolve => {
-      this.socket.emit('webrtc', data, (result: Object) => {
-        // TODO: index
-        // @ts-ignore
-        if (result && result['error']) {
-          // TODO: index
-          // @ts-ignore
-          this.error(`Got error response from request ${data['type']}`, result['error']);
-        }
-
-        resolve(result);
+    // Guest sources are saved without the address of a guest. Fill the ones that are free.
+    this.sceneCollectionsService.collectionSwitched.subscribe(() => {
+      this.guests.forEach(guest => {
+        if (guest.credentials && !guest.sourceId) this.assignVacantSource(guest);
       });
     });
   }
 
-  makeObsRequest<TFunc extends keyof IObsReturnTypes>(
-    sourceId: string,
-    func: TFunc,
-    arg?: Object,
-  ): IObsReturnTypes[TFunc] {
-    let stringArg = arg ?? '';
+  /* ---------- invites ---------- */
 
-    if (typeof stringArg === 'object') {
-      stringArg = JSON.stringify(arg);
+  /** Creates a link that lets one guest ask to join, within 24 hours. */
+  async createInvite(): Promise<string> {
+    const code = crypto.randomBytes(32).toString('base64url');
+    const id = crypto.createHash('sha256').update(code).digest('hex');
+    const expiresAt = Date.now() + INVITE_LIFETIME;
+    const clientId = this.relay.clientId;
+
+    await vortexdqApi('relay/passes', {
+      token: await this.vortexdqAccountService.getAccessToken(),
+      json: { clientId, codeDigest: id, expiresAt: new Date(expiresAt).toISOString() },
+    });
+
+    const url = `${JOIN_URL}#${clientId}.${code}`;
+    const invites = this.invites.filter(invite => invite.expiresAt > Date.now());
+    this.setInvites([{ id, url, expiresAt, usedBy: '' }, ...invites]);
+    return url;
+  }
+
+  async revokeInvite(id: string) {
+    await vortexdqApi('relay/passes/revoke', {
+      token: await this.vortexdqAccountService.getAccessToken(),
+      json: { codeDigest: id },
+    });
+    this.setInvites(this.invites.filter(invite => invite.id !== id));
+  }
+
+  /* ---------- guests ---------- */
+
+  async approveGuest(guestId: string) {
+    const guest = this.guests.get(guestId);
+    if (!guest || guest.status !== 'waiting') return;
+
+    this.markAsRead(guest);
+    this.updateGuest(guest, { status: 'connecting' });
+
+    try {
+      await this.issueCredentials(guest);
+      // The guest may have been removed in the meantime
+      if (this.guests.get(guestId) !== guest) return;
+      if (!this.assignVacantSource(guest)) this.createSource(guest);
+      await this.startMicrophone();
+      this.relay.send(guestId, {
+        event: 'invite_response',
+        request_id: guest.requestId,
+        status: 'approved',
+      });
+      this.sendGrant(guest);
+      this.sendFeeds();
+    } catch (e: unknown) {
+      this.updateGuest(guest, { status: 'waiting' });
+      throw e;
     }
+  }
 
-    if (typeof stringArg !== 'string') {
-      throw new Error(`Unsupported arg type for OBS call ${arg}`);
+  rejectGuest(guestId: string) {
+    const guest = this.guests.get(guestId);
+    if (!guest || guest.status !== 'waiting') return;
+
+    this.relay.send(guestId, {
+      event: 'invite_response',
+      request_id: guest.requestId,
+      status: 'rejected',
+      message: $t('The host declined your request.'),
+    });
+    this.removedGuests.add(guestId);
+    this.forgetGuest(guest);
+  }
+
+  /** Takes a guest out of the show. Their link stops working too. */
+  async removeGuest(guestId: string) {
+    const guest = this.guests.get(guestId);
+    if (!guest) return;
+
+    this.relay.send(guestId, { event: 'guest_removed' });
+    this.removedGuests.add(guestId);
+    this.forgetGuest(guest);
+
+    // The removed guest still has working tokens for the other feeds, so those move
+    await Promise.all([
+      guest.inviteId ? this.revokeInvite(guest.inviteId) : undefined,
+      this.moveFeeds(),
+    ]);
+  }
+
+  setVisible(guestId: string, visible: boolean) {
+    const guest = this.guests.get(guestId);
+    if (!guest?.sourceId) return;
+
+    this.updateGuest(guest, { visible });
+    this.applyVisibility(guest);
+    this.sendVisibility(guest);
+  }
+
+  /** Puts a guest whose source was deleted, or is in another collection, into the current scene. */
+  addToScene(guestId: string) {
+    const guest = this.guests.get(guestId);
+    if (!guest?.credentials || guest.sourceId) return;
+    if (!this.assignVacantSource(guest)) this.createSource(guest);
+  }
+
+  getGuestBySourceId(sourceId: string): IGuest | undefined {
+    return this.state.guests.find(guest => guest.sourceId === sourceId);
+  }
+
+  /* ---------- host microphone ---------- */
+
+  async setMicrophone(enabled: boolean, deviceId: string = this.state.micDeviceId) {
+    this.setState({ micEnabled: enabled, micDeviceId: deviceId });
+    this.stopMicrophone();
+    if (this.approvedGuests.length) await this.startMicrophone();
+    this.sendFeeds();
+  }
+
+  private async startMicrophone() {
+    if (!this.state.micEnabled || this.microphone) return;
+
+    this.micCredentials = await this.fetchCredentials('host');
+    const microphone = new HostMicrophone(
+      this.micCredentials.stream,
+      this.micCredentials.publishToken,
+      this.state.micDeviceId,
+    );
+    this.microphone = microphone;
+
+    try {
+      await microphone.start();
+      this.setState({ micError: false });
+    } catch (e: unknown) {
+      console.error('[Guests] Could not open the microphone', e);
+      this.stopMicrophone();
+      this.setState({ micError: true });
     }
+  }
 
-    const source = this.sourcesService.views.getSource(sourceId);
+  private stopMicrophone() {
+    this.microphone?.stop();
+    this.microphone = null;
+    this.micCredentials = null;
+  }
 
-    // If underlying source is destroyed, do nothing
-    if (!source) {
-      this.log(`Ignoring OBS call ${func} due to source not existing`);
+  /* ---------- messages from guests ---------- */
+
+  private async handleMessage({ from, data }: IRelayMessage) {
+    if (data.event === 'invite_request') {
+      await this.handleRequest(from, data);
       return;
     }
 
-    let result = (source.getObsInput().callHandler(func, stringArg) as any).output;
+    const guest = this.guests.get(from);
+    if (!guest) return;
 
-    if (result !== '') {
-      result = JSON.parse(result);
-    }
-
-    // Attempt to parse keys as JSON
-    Object.keys(result).forEach(k => {
-      if (typeof result[k] === 'string') {
-        try {
-          result[k] = JSON.parse(result[k]);
-        } catch {}
-      }
-    });
-
-    return result;
-  }
-
-  log(...msgs: unknown[]) {
-    console.log('[Guest Cam]', ...msgs);
-  }
-
-  error(...msgs: unknown[]) {
-    console.error('[Guest Cam]', ...msgs);
-  }
-
-  setVideoSource(sourceId: string) {
-    if (!this.sourcesService.views.getSource(sourceId)) return;
-
-    this.SET_VIDEO_SOURCE(sourceId);
-
-    if (this.producer && this.views.sourceId) {
-      this.producer.setStreamSource(sourceId, this.producer.cameraStreamId, 'video');
+    if (data.event === 'guest_left') {
+      this.forgetGuest(guest);
+      this.sendFeeds();
+    } else if (data.event === 'guest_status' && guest.credentials) {
+      this.updateGuest(guest, { status: data.state === 'live' ? 'live' : 'offline' });
     }
   }
 
-  setAudioSource(sourceId: string) {
-    if (!this.sourcesService.views.getSource(sourceId)) return;
+  private async handleRequest(from: string, data: Dictionary<any>) {
+    const requestId = String(data.request_id ?? '').slice(0, 64);
+    // Older versions of Studio also use this channel, but can't join this way
+    if (!requestId || data.client !== 'web') return;
 
-    this.SET_AUDIO_SOURCE(sourceId);
-
-    if (this.producer && this.views.sourceId) {
-      this.producer.setStreamSource(sourceId, this.producer.cameraStreamId, 'audio');
+    if (this.removedGuests.has(from)) {
+      this.relay.send(from, {
+        event: 'invite_response',
+        request_id: requestId,
+        status: 'rejected',
+        message: $t('This link was already used. Ask the host for a new one.'),
+      });
+      return;
     }
-  }
 
-  setScreenshareSource(sourceId?: string) {
-    try {
-      this.SET_SCREENSHARE_SOURCE(sourceId ?? '');
+    const existing = this.guests.get(from);
+    if (existing) {
+      existing.requestId = requestId;
 
-      if (this.producer && this.views.sourceId) {
-        if (sourceId) {
-          if (this.producer.screenshareStreamId) {
-            this.producer.setStreamSource(sourceId, this.producer.screenshareStreamId, 'video');
-          } else {
-            this.producer.addStream('screenshare', sourceId);
-          }
-        } else {
-          if (this.producer.screenshareStreamId) {
-            this.producer.stopStream(this.producer.screenshareStreamId);
-          }
+      // Already let in: the guest reloaded the page or lost the connection
+      if (existing.credentials) {
+        if (Date.now() - existing.credentials.issuedAt > CREDENTIALS_MAX_AGE) {
+          await this.issueCredentials(existing);
+          this.showInSource(existing);
+          this.sendFeeds();
         }
+        this.sendGrant(existing);
+      } else {
+        this.relay.send(from, { event: 'invite_pending' });
       }
-    } catch (e: unknown) {
-      this.error('Error setting screenshare source', e);
-
-      // Surface the error to the user
-      alert(
-        $t(
-          'There was an error setting the Collab Cam source. Please confirm the source exists and try again.',
-        ),
-      );
+      return;
     }
+
+    const waiting = [...this.guests.values()].filter(guest => guest.status === 'waiting');
+    if (waiting.length >= MAX_WAITING_GUESTS) return;
+
+    const name =
+      String(data.display_name ?? '')
+        .replace(/\p{Cc}/gu, '')
+        .trim()
+        .slice(0, MAX_NAME_LENGTH) || $t('Guest');
+    const inviteId = crypto
+      .createHash('sha256')
+      .update(String(data.code ?? ''))
+      .digest('hex');
+
+    const guest: IGuestConnection = {
+      requestId,
+      inviteId,
+      name,
+      id: from,
+      status: 'waiting',
+      visible: false,
+      sourceId: '',
+    };
+    this.guests.set(from, guest);
+    this.publishGuests();
+    this.setInvites(
+      this.invites.map(invite => (invite.id === inviteId ? { ...invite, usedBy: name } : invite)),
+    );
+    this.relay.send(from, { event: 'invite_pending' });
+
+    guest.notificationId = this.notificationsService.push({
+      type: ENotificationType.SUCCESS,
+      lifeTime: -1,
+      message: $t('%{name} wants to join your show. Click to answer.', { name }),
+      action: this.jsonrpcService.createRequest(
+        Service.getResourceId(this.sourcesService),
+        'showGuestCamProperties',
+      ),
+    }).id;
+  }
+
+  /* ---------- what guests receive ---------- */
+
+  private get approvedGuests() {
+    return [...this.guests.values()].filter(guest => guest.credentials);
+  }
+
+  private feedsFor(guest: IGuestConnection) {
+    const feeds = this.approvedGuests
+      .filter(other => other !== guest)
+      .map(other => ({
+        stream: other.credentials.stream,
+        token: other.credentials.readToken,
+        name: other.name,
+        audioOnly: false,
+      }));
+
+    if (this.microphone && this.micCredentials) {
+      feeds.unshift({
+        stream: this.micCredentials.stream,
+        token: this.micCredentials.readToken,
+        name: this.vortexdqAccountService.state.name || $t('Host'),
+        audioOnly: true,
+      });
+    }
+
+    return feeds;
+  }
+
+  private sendGrant(guest: IGuestConnection) {
+    this.relay.send(guest.id, {
+      event: 'web_grant',
+      publish: { stream: guest.credentials.stream, token: guest.credentials.publishToken },
+      feeds: this.feedsFor(guest),
+      visible: guest.visible,
+    });
+  }
+
+  private sendFeeds() {
+    this.approvedGuests.forEach(guest =>
+      this.relay.send(guest.id, { event: 'feeds', feeds: this.feedsFor(guest) }),
+    );
+  }
+
+  private sendVisibility(guest: IGuestConnection) {
+    this.relay.send(guest.id, { event: 'on_air', visible: guest.visible });
+  }
+
+  /** Gives every remaining feed a new address, so tokens handed out before are of no use. */
+  private async moveFeeds() {
+    this.stopMicrophone();
+    const guests = this.approvedGuests;
+    if (!guests.length) return;
+
+    await Promise.all([this.startMicrophone(), ...guests.map(g => this.issueCredentials(g))]);
+    guests.forEach(guest => {
+      if (this.guests.get(guest.id) !== guest) return;
+      this.showInSource(guest);
+      this.sendGrant(guest);
+    });
+  }
+
+  private async issueCredentials(guest: IGuestConnection) {
+    guest.credentials = await this.fetchCredentials('guest');
+  }
+
+  private async fetchCredentials(prefix: string): Promise<IStreamCredentials> {
+    const name = `${prefix}-${crypto.randomBytes(6).toString('hex')}`;
+    const response = await vortexdqApi<{
+      credentials: { name: string; action: 'publish' | 'read'; token: string }[];
+    }>('media/credentials', {
+      token: await this.vortexdqAccountService.getAccessToken(),
+      json: {
+        streams: [
+          { name, action: 'publish' },
+          { name, action: 'read' },
+        ],
+      },
+    });
+    const publish = response.credentials.find(c => c.action === 'publish');
+    const read = response.credentials.find(c => c.action === 'read');
+
+    return {
+      stream: publish.name,
+      publishToken: publish.token,
+      readToken: read.token,
+      issuedAt: Date.now(),
+    };
+  }
+
+  /* ---------- sources ---------- */
+
+  private createSource(guest: IGuestConnection) {
+    const scene = this.scenesService.views.activeScene;
+    if (!scene) return;
+
+    const name = this.sourcesService.views.suggestName($t('Guest: %{name}', { name: guest.name }));
+    const item = scene.createAndAddSource(
+      name,
+      'browser_source',
+      {
+        url: GUEST_VIEW_URL,
+        width: 1280,
+        height: 720,
+        fps_custom: true,
+        fps: 30,
+        reroute_audio: true,
+        shutdown: false,
+        restart_when_active: false,
+      },
+      { sourceAddOptions: { audioSettings: { monitoringType: this.monitoringType } } },
+    );
+    this.assignSource(guest, item.getSource());
   }
 
   /**
-   * Whether the current stream has been recorded as via guest cam
+   * The host hears guests on the monitoring device. If Desktop Audio is on, it picks them up from
+   * there for the stream, and sending them directly as well would double their voice. If it is off
+   * or muted they have to be sent directly, or they would be silent on the stream.
    */
-  streamRecorded = false;
+  private get monitoringType() {
+    const desktopAudioIsOn = [E_AUDIO_CHANNELS.OUTPUT_1, E_AUDIO_CHANNELS.OUTPUT_2].some(
+      channel => {
+        const source = this.sourcesService.views.getSourceByChannel(channel);
+        return source && !source.muted;
+      },
+    );
+    return desktopAudioIsOn ? EMonitoringType.MonitoringOnly : EMonitoringType.MonitoringAndOutput;
+  }
 
-  recordStreamAnalytics() {
-    if (
-      this.streamingService.views.streamingStatus === EStreamingState.Live &&
-      this.state.guests.length &&
-      !this.streamRecorded
-    ) {
-      this.usageStatisticsService.recordAnalyticsEvent('GuestCam', {
-        type: 'stream',
-        platforms: this.streamingService.views.enabledPlatforms,
-      });
-      this.streamRecorded = true;
+  private updateMonitoring() {
+    this.guests.forEach(guest => {
+      const audio = guest.sourceId && this.audioService.views.getSource(guest.sourceId);
+      if (audio && audio.monitoringType !== this.monitoringType) {
+        audio.setSettings({ monitoringType: this.monitoringType });
+      }
+    });
+  }
+
+  private assignVacantSource(guest: IGuestConnection): boolean {
+    const vacant = this.sourcesService.views
+      .getSourcesByType('browser_source')
+      .find(
+        source =>
+          isGuestUrl(source.getSettings().url) &&
+          ![...this.guests.values()].some(other => other.sourceId === source.sourceId),
+      );
+    if (!vacant) return false;
+
+    this.assignSource(guest, vacant);
+    return true;
+  }
+
+  private assignSource(guest: IGuestConnection, source: Source) {
+    this.updateGuest(guest, { sourceId: source.sourceId, visible: false });
+    this.applyVisibility(guest);
+    this.showInSource(guest);
+    this.updateMonitoring();
+  }
+
+  private showInSource(guest: IGuestConnection) {
+    const source = this.sourcesService.views.getSource(guest.sourceId);
+    const { stream, readToken } = guest.credentials;
+    source?.updateSettings({ url: `${GUEST_VIEW_URL}#${stream}&${readToken}` });
+  }
+
+  private applyVisibility(guest: IGuestConnection) {
+    const source = this.sourcesService.views.getSource(guest.sourceId);
+    source?.setForceHidden(!guest.visible);
+    source?.setForceMuted(!guest.visible);
+  }
+
+  /* ---------- state ---------- */
+
+  /** The source stays in the scene, empty, for the next guest. */
+  private forgetGuest(guest: IGuestConnection) {
+    this.markAsRead(guest);
+    this.guests.delete(guest.id);
+
+    const source = this.sourcesService.views.getSource(guest.sourceId);
+    if (source) {
+      source.setForceHidden(true);
+      source.setForceMuted(true);
+      source.updateSettings({ url: GUEST_VIEW_URL });
     }
+
+    if (!this.approvedGuests.length) this.stopMicrophone();
+    this.publishGuests();
   }
 
-  recordGuestAnalytics() {
-    this.usageStatisticsService.recordAnalyticsEvent('GuestCam', {
-      type: 'guestJoin',
-      numGuests: this.state.guests.length,
+  private reset() {
+    this.guests.forEach(guest => {
+      this.relay.send(guest.id, { event: 'guest_removed' });
+      this.forgetGuest(guest);
+    });
+    this.removedGuests.clear();
+    this.setInvites([]);
+    this.relay.stop();
+  }
+
+  private markAsRead(guest: IGuestConnection) {
+    if (guest.notificationId) this.notificationsService.markAsRead(guest.notificationId);
+    guest.notificationId = undefined;
+  }
+
+  private updateGuest(guest: IGuestConnection, patch: Partial<IGuest>) {
+    Object.assign(guest, patch);
+    this.publishGuests();
+  }
+
+  /** UI windows get what they show, never the media tokens. */
+  private publishGuests() {
+    this.setState({
+      guests: [...this.guests.values()].map(({ id, name, status, visible, sourceId }) => ({
+        id,
+        name,
+        status,
+        visible,
+        sourceId,
+      })),
     });
   }
 
-  @mutation()
-  private SET_PRODUCE_OK(val: boolean) {
-    this.state.produceOk = val;
+  private setInvites(invites: IGuestInvite[]) {
+    this.invites = invites;
+    this.setState({ invites });
   }
 
-  @mutation()
-  private SET_VIDEO_SOURCE(sourceId: string) {
-    this.state.videoSourceId = sourceId;
-  }
-
-  @mutation()
-  private SET_AUDIO_SOURCE(sourceId: string) {
-    this.state.audioSourceId = sourceId;
-  }
-
-  @mutation()
-  private SET_SCREENSHARE_SOURCE(sourceId: string) {
-    this.state.screenshareSourceId = sourceId;
-  }
-
-  @mutation()
-  private SET_INVITE_HASH(hash: string) {
-    this.state.inviteHash = hash;
-  }
-
-  @mutation()
-  private ADD_GUEST(guest: IGuest) {
-    this.state.guests.push(guest);
-  }
-
-  @mutation()
-  private UPDATE_GUEST(streamId: string, patch: Partial<IGuest>) {
-    const guest = this.state.guests.find(g => g.remoteProducer.streamId === streamId);
-    Object.keys(patch).forEach(key => {
-      // TODO: index
-      // @ts-ignore
-      Vue.set(guest, key, patch[key]);
-    });
-  }
-
-  @mutation()
-  private REMOVE_GUEST(streamId: string) {
-    this.state.guests = this.state.guests.filter(g => g.remoteProducer.streamId !== streamId);
-  }
-
-  @mutation()
-  private CLEAR_GUESTS() {
-    this.state.guests = [];
-  }
-
-  @mutation()
-  private SET_JOIN_AS_GUEST(inviteHash: string | null) {
-    this.state.joinAsGuestHash = inviteHash;
-  }
-
-  @mutation()
-  private SET_HOST_NAME(name: string) {
-    this.state.hostName = name;
-  }
-
-  @mutation()
-  private SET_MAX_GUESTS(maxGuests: number) {
-    this.state.maxGuests = maxGuests;
+  private setState(patch: Partial<GuestCamServiceState>) {
+    this.state.db.write(() => Object.assign(this.state, patch));
   }
 }

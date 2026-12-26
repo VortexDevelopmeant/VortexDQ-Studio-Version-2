@@ -90,7 +90,7 @@ export class RemoteControlService extends Service {
 
   init() {
     super.init();
-    this.userService.userLogin.subscribe(() => {
+    this.userService.cloudLogin.subscribe(() => {
       if (this.state.enabled) this.createStreamlabsRemoteConnection();
     });
     this.externalApiService.serviceEvent.subscribe(event => {
@@ -116,11 +116,11 @@ export class RemoteControlService extends Service {
   }
 
   async createStreamlabsRemoteConnection() {
-    if (!this.userService.isLoggedIn) return;
+    if (!this.userService.hasCloud) return;
     this.setEnableRemoteConnection(true);
     const io = await importSocketIOClient();
     const url = `https://${
-      this.hostsService.streamlabs
+      this.hostsService.api
     }/api/v5/slobs/modules/mobile-remote-io/config?device_name=${os.hostname()}`;
     const headers = authorizedHeaders(this.userService.apiToken);
 

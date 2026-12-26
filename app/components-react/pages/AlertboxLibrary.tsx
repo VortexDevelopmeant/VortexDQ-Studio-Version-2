@@ -55,7 +55,7 @@ export default function AlertboxLibrary(p: { params: { id?: string }; className?
   ) {
     for (const url of urls) {
       const host = new urlLib.URL(url).hostname;
-      const trustedHosts = ['cdn.streamlabs.com'];
+      const trustedHosts = ['vortexdq.com'];
 
       if (!trustedHosts.includes(host)) {
         console.error(`Ignoring widget install from untrusted host: ${host}`);

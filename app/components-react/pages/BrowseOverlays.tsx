@@ -143,7 +143,7 @@ export default function BrowseOverlays(p: {
    *
    * @returns string - ID of the scene item that was created for the source.
    * @throws When type is not image or video.
-   * @throws When URL is a not a Streamlabs CDN URL.
+   * @throws When URL is a not a VortexDQ CDN URL.
    * @throws When scene for the provided scene ID can't be found.
    * @throws When it fails to create the source.
    *
@@ -162,12 +162,7 @@ export default function BrowseOverlays(p: {
       throw new Error("Unsupported type. Use 'image' or 'video'");
     }
 
-    if (
-      !hasValidHost(assetURL, [
-        'cdn.streamlabs.com',
-        'streamlabs-marketplace-staging.streamlabs.com',
-      ])
-    ) {
+    if (!hasValidHost(assetURL, ['vortexdq.com', 'vortexdq.com'])) {
       throw new Error('Invalid asset URL');
     }
 
@@ -222,7 +217,7 @@ export default function BrowseOverlays(p: {
     return new Promise<void>((resolve, reject) => {
       // TODO: refactor to use hasValidHost
       const host = new urlLib.URL(url).hostname;
-      const trustedHosts = ['cdn.streamlabs.com'];
+      const trustedHosts = ['vortexdq.com'];
       if (!trustedHosts.includes(host)) {
         reject(new Error(`Ignoring overlay install from untrusted host: ${host}`));
       }
@@ -277,7 +272,7 @@ export default function BrowseOverlays(p: {
   async function installWidgetsBase(urls: string[]) {
     for (const url of urls) {
       const host = new urlLib.URL(url).hostname;
-      const trustedHosts = ['cdn.streamlabs.com'];
+      const trustedHosts = ['vortexdq.com'];
 
       if (!trustedHosts.includes(host)) {
         console.error(`Ignoring widget install from untrusted host: ${host}`);

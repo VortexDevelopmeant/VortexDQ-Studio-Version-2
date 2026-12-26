@@ -155,7 +155,7 @@ export class VideoEncodingOptimizationService extends PersistentStatefulService<
 
       try {
         profiles = await fetch(
-          this.urlService.getStreamlabsApi(`gamepresets/${encodeURIComponent(game.toUpperCase())}`),
+          this.urlService.getApi(`gamepresets/${encodeURIComponent(game.toUpperCase())}`),
         )
           .then(handleErrors)
           .then(camelize);
@@ -168,7 +168,7 @@ export class VideoEncodingOptimizationService extends PersistentStatefulService<
     // if no game-specific profile found then fetch generic profiles
     if (!profiles.length) {
       try {
-        profiles = await fetch(this.urlService.getStreamlabsApi('gamepresets/DEFAULT'))
+        profiles = await fetch(this.urlService.getApi('gamepresets/DEFAULT'))
           .then(handleErrors)
           .then(camelize);
       } catch (e: unknown) {

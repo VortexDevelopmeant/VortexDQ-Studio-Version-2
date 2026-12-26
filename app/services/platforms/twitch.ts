@@ -9,7 +9,6 @@ import {
 } from '.';
 import { HostsService } from 'services/hosts';
 import { Inject } from 'services/core/injector';
-import { authorizedHeaders, jfetch } from 'util/requests';
 import { UserService } from 'services/user';
 import { SettingsService } from 'services/settings';
 import { TTwitchOAuthScope, TwitchTagsService } from './twitch/index';
@@ -31,6 +30,7 @@ import { ENotificationType, NotificationsService } from '../notifications';
 import { $t } from '../i18n';
 import { IncrementalRolloutService } from 'app-services';
 import { EAvailableFeatures } from 'services/incremental-rollout';
+import { TWITCH_CLIENT_ID } from 'services/platform-auth/clients';
 
 export interface ITwitchStartStreamOptions {
   title: string;
@@ -162,10 +162,7 @@ export class TwitchService
     height: 800,
   };
 
-  // Streamlabs Production Twitch OAuth Client ID
-  clientId = Utils.shouldUseBeta()
-    ? '3eoucd9qwxqh7pu3l0e3rttomgrov2'
-    : '8bmp6j83z5w4mepq0dn0q1a7g186azi';
+  clientId = TWITCH_CLIENT_ID;
 
   init() {
     // prepopulate data to make chat available after app start
@@ -188,20 +185,7 @@ export class TwitchService
   }
 
   get authUrl() {
-    const host = this.hostsService.streamlabs;
-    const scopes: TTwitchOAuthScope[] = [
-      'channel_read',
-      'channel_editor',
-      'user:edit:broadcast',
-      'channel:manage:broadcast',
-      'user:write:chat',
-    ];
-
-    const query =
-      `_=${Date.now()}&skip_splash=true&external=electron&twitch&force_verify&` +
-      `scope=${scopes.join(',')}&origin=slobs`;
-
-    return `https://${host}/slobs/login?${query}`;
+    return ''; // `PlatformAuthService` handles signing in
   }
 
   // TODO: Refactor so this is reusable
@@ -333,13 +317,7 @@ export class TwitchService
   }
 
   fetchNewToken(): Promise<void> {
-    const host = this.hostsService.streamlabs;
-    const url = `https://${host}/api/v5/slobs/twitch/refresh`;
-    const headers = authorizedHeaders(this.userService.apiToken!);
-    const request = new Request(url, { headers });
-    return jfetch<{ access_token: string }>(request).then(response => {
-      this.userService.updatePlatformToken('twitch', response.access_token);
-    });
+    return this.userService.refreshPlatformToken('twitch');
   }
 
   /**

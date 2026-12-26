@@ -46,6 +46,52 @@ export const errorTypes = {
       return $t('Server url missing. Relogin or remerge to refresh it.');
     },
   },
+  MULTISTREAM_SIGN_IN: {
+    get message() {
+      return $t('Sign in with your VortexDQ account to stream to several places at once.');
+    },
+  },
+  MULTISTREAM_UNAVAILABLE: {
+    get message() {
+      return $t('The multistream server can not be reached. Try again, or pick one destination.');
+    },
+  },
+  MULTISTREAM_BUSY: {
+    get message() {
+      return $t('Multistreaming is full right now. Try again later, or pick one destination.');
+    },
+  },
+  MULTISTREAM_DAILY_LIMIT: {
+    get message() {
+      return $t(
+        'You have used up multistreaming for today. You can still stream to one destination.',
+      );
+    },
+  },
+  MULTISTREAM_TOO_MANY: {
+    get message() {
+      return $t('You can stream to at most 4 destinations at a time.');
+    },
+  },
+  MULTISTREAM_UNKNOWN_PLATFORM: {
+    get message() {
+      return $t(
+        'One of your custom destinations does not work with multistreaming. Kick, Facebook, Instagram, TikTok, X, Trovo, DLive and Rumble do.',
+      );
+    },
+  },
+  MULTISTREAM_INVALID_TARGET: {
+    get message() {
+      return $t(
+        'The address or stream key of one of your destinations is not valid. Check it in the Stream settings.',
+      );
+    },
+  },
+  MULTISTREAM_BITRATE: {
+    get message() {
+      return $t('Your bitrate is too high for multistreaming. Lower it in the Output settings.');
+    },
+  },
   RESTREAM_DISABLED: {
     get message() {
       return $t('The Multistream server is temporarily unavailable');

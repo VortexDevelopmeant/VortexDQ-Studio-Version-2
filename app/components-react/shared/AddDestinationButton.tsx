@@ -30,18 +30,11 @@ interface IAddDestinationButtonProps {
 
 export default function AddDestinationButton(p: IAddDestinationGroupProps) {
   const { addDestination, btnType, isDualOutputMode } = useGoLiveSettings().extend(module => {
-    const { RestreamService, SettingsService, MagicLinkService } = Services;
+    const { SettingsService } = Services;
 
     return {
       addDestination() {
-        // open the stream settings or prime page
-        if (module.isPrime) {
-          SettingsService.actions.showSettings('Stream');
-        } else if (module.isDualOutputMode) {
-          MagicLinkService.linkToPrime('slobs-dual-output', { event: 'DualOutput' });
-        } else {
-          MagicLinkService.linkToPrime('slobs-single-output');
-        }
+        SettingsService.actions.showSettings('Stream');
       },
 
       get canAddDestinations() {
@@ -50,10 +43,7 @@ export default function AddDestinationButton(p: IAddDestinationGroupProps) {
         return linkedPlatforms.length + customDestinations.length < 8;
       },
 
-      get btnType() {
-        if (!RestreamService.state.grandfathered && !module.isPrime) return 'ultra';
-        return 'default';
-      },
+      btnType: 'default' as string,
     };
   });
 

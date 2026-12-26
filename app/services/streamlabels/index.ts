@@ -244,7 +244,7 @@ export class StreamlabelsService extends StatefulService<IStreamlabelsServiceSta
     this.initSocketConnection();
     this.initTrainClockInterval();
 
-    this.userService.userLogin.subscribe(() => {
+    this.userService.cloudLogin.subscribe(() => {
       this.onUserLogin();
     });
   }
@@ -318,7 +318,7 @@ export class StreamlabelsService extends StatefulService<IStreamlabelsServiceSta
     const headers = authorizedHeaders(this.userService.apiToken);
     headers.append('Content-Type', 'application/json');
 
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/stream-labels/settings`;
+    const url = `https://${this.hostsService.api}/api/v5/slobs/stream-labels/settings`;
     const request = new Request(url, {
       headers,
       method: 'POST',
@@ -331,9 +331,9 @@ export class StreamlabelsService extends StatefulService<IStreamlabelsServiceSta
   }
 
   restartSession(): Promise<boolean> {
-    if (!this.userService.isLoggedIn) return;
+    if (!this.userService.hasCloud) return;
 
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/stream-labels/restart-session`;
+    const url = `https://${this.hostsService.api}/api/v5/slobs/stream-labels/restart-session`;
     const headers = authorizedHeaders(this.userService.apiToken);
     const request = new Request(url, { headers });
 
@@ -351,9 +351,9 @@ export class StreamlabelsService extends StatefulService<IStreamlabelsServiceSta
    * for a socket event
    */
   private fetchInitialData(): void {
-    if (!this.userService.isLoggedIn) return;
+    if (!this.userService.hasCloud) return;
 
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/stream-labels/files`;
+    const url = `https://${this.hostsService.api}/api/v5/slobs/stream-labels/files`;
     const headers = authorizedHeaders(this.userService.apiToken);
     const request = new Request(url, { headers });
 
@@ -361,9 +361,9 @@ export class StreamlabelsService extends StatefulService<IStreamlabelsServiceSta
   }
 
   private fetchSettings(): void {
-    if (!this.userService.isLoggedIn) return;
+    if (!this.userService.hasCloud) return;
 
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/stream-labels/settings`;
+    const url = `https://${this.hostsService.api}/api/v5/slobs/stream-labels/settings`;
     const headers = authorizedHeaders(this.userService.apiToken);
     const request = new Request(url, { headers });
 
@@ -373,10 +373,10 @@ export class StreamlabelsService extends StatefulService<IStreamlabelsServiceSta
   }
 
   fetchDefinitions(): void {
-    if (!this.userService.isLoggedIn) return;
+    if (!this.userService.hasCloud) return;
 
     const platform = this.userService.platform.type;
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/stream-labels/app-settings/${platform}`;
+    const url = `https://${this.hostsService.api}/api/v5/slobs/stream-labels/app-settings/${platform}`;
     const headers = authorizedHeaders(this.userService.apiToken);
     const request = new Request(url, { headers });
 

@@ -32,7 +32,7 @@ export function MultistreamingSettings() {
 
   function learnMoreMultistreaming() {
     remote.shell.openExternal(
-      `https://${Services.HostsService.streamlabs}/content-hub/post/what-makes-streamlabs-multistreaming-different`,
+      `https://${Services.HostsService.api}/content-hub/post/what-makes-streamlabs-multistreaming-different`,
     );
   }
 

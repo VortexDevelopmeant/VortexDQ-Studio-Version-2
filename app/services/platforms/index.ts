@@ -41,7 +41,7 @@ export type TPlatformCapabilityMap = {
   'stream-schedule': IPlatformCapabilityScheduleStream;
   /** Ability to check whether we're authorized to perform actions under a given scope **/
   'scope-validation': IPlatformCapabilityScopeValidation;
-  /** This service supports Streamlabs account merging within SLOBS **/
+  /** This service supports VortexDQ account merging within SLOBS **/
   'account-merging': IPlatformCapabilityAccountMerging;
   /** This service supports streamlabels **/
   streamlabels: true;
@@ -122,6 +122,11 @@ export enum EPlatformCallResult {
    * A generic error occurred
    */
   Error,
+
+  /**
+   * The user closed or declined the sign-in
+   */
+  Cancelled,
 
   /**
    * The user does not have 2FA enabled on their Twitch account
@@ -304,16 +309,11 @@ export type TPlatform =
   | 'kick'
   | 'patreon';
 
-export const platformList = [
-  EPlatform.Twitch,
-  EPlatform.YouTube,
-  EPlatform.TikTok,
-  EPlatform.Kick,
-  EPlatform.Patreon,
-  EPlatform.Facebook,
-  EPlatform.Twitter,
-  EPlatform.Instagram,
-];
+/**
+ * Platforms that can be linked. The others need a VortexDQ server to sign in through, which does
+ * not exist yet. Streaming to them works with a stream key, as a custom ingest.
+ */
+export const platformList: EPlatform[] = [EPlatform.Twitch, EPlatform.YouTube];
 
 /**
  * Whether a platform can be a user's primary platform. Instagram and Patreon can be linked to

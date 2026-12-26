@@ -1,3 +1,4 @@
+import { GUEST_VIEW_URL, isGuestUrl } from 'services/guest-cam/source-url';
 import { Node } from './node';
 import { HotkeysNode } from './hotkeys';
 import {
@@ -144,6 +145,11 @@ export class SourcesNode extends Node<ISchema, ISceneCollectionLoadContext> {
           // For now, don't save any settings for mediasoup
           if (source.type === 'mediasoupconnector') {
             data.settings = {};
+          }
+
+          // The address of a guest contains a token, and is of no use after the show
+          if (isGuestUrl(data.settings.url)) {
+            data.settings = { ...data.settings, url: GUEST_VIEW_URL };
           }
 
           if (audioSource) {

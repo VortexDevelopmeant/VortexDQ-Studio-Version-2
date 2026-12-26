@@ -8,7 +8,6 @@ import { PlatformAppStoreService } from 'services/platform-app-store';
 import { UserService } from 'services/user';
 import { SettingsService, TCategoryName } from './settings';
 import { byOS, OS } from 'util/operating-systems';
-import { GuestCamService } from './guest-cam';
 import { ENavMenuKey } from './nav-menu';
 import { Subject } from 'rxjs';
 
@@ -40,7 +39,6 @@ export class ProtocolLinksService extends Service {
   @Inject() platformAppStoreService: PlatformAppStoreService;
   @Inject() userService: UserService;
   @Inject() settingsService: SettingsService;
-  @Inject() guestCamService: GuestCamService;
 
   // Maps base URL components to handler function names
   private handlers: Dictionary<string>;
@@ -84,7 +82,7 @@ export class ProtocolLinksService extends Service {
 
   @protocolHandler('library')
   private navigateLibrary(info: IProtocolLinkInfo) {
-    if (!this.userService.isLoggedIn) return;
+    if (!this.userService.hasCloud) return;
     const parts = info.path.match(/^\/(.+)\/(.+)$/);
     const searchParams = new URLSearchParams(info.query);
     // additional param to prompt the install confirm dialog on the overlay page
@@ -100,14 +98,14 @@ export class ProtocolLinksService extends Service {
 
   @protocolHandler('paypalauth')
   private updateUserBillingInfo(info: IProtocolLinkInfo) {
-    if (!this.userService.isLoggedIn) return;
+    if (!this.userService.hasCloud) return;
 
     this.platformAppStoreService.paypalAuthSuccess();
   }
 
   @protocolHandler('app')
   private navigateApp(info: IProtocolLinkInfo) {
-    if (!this.userService.isLoggedIn) return;
+    if (!this.userService.hasCloud) return;
 
     const match = info.path.match(/(\w+)\/?/);
 
@@ -131,15 +129,5 @@ export class ProtocolLinksService extends Service {
     const category = info.path.replace('/', '');
 
     this.settingsService.showSettings(category as TCategoryName);
-  }
-
-  @protocolHandler('join')
-  private guestCamJoin(info: IProtocolLinkInfo) {
-    const hash = info.path.replace('/', '');
-
-    this.guestCamService.joinAsGuest(hash).catch((e: unknown) => {
-      if ((e as { name?: string } | null)?.name === 'AbortError') return;
-      console.error('Failed to join guest cam session', e);
-    });
   }
 }

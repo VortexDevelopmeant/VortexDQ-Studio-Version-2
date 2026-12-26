@@ -51,8 +51,8 @@ class WidgetsServiceViews extends ViewHandler<IWidgetSourcesState> {
   @Inject() hostsService: HostsService;
 
   get testers(): { name: string; url: string }[] {
-    if (!this.userService.isLoggedIn) return;
-    const widgetTesters = makeWidgetTesters(this.hostsService.streamlabs);
+    if (!this.userService.hasCloud) return;
+    const widgetTesters = makeWidgetTesters(this.hostsService.api);
     return widgetTesters
       .filter(tester => {
         return tester.platforms.includes(this.userService.platform.type);
@@ -145,7 +145,7 @@ export class WidgetsService
   }
 
   createWidget(type: WidgetType, name?: string): SceneItem {
-    if (!this.userService.isLoggedIn) return;
+    if (!this.userService.hasCloud) return;
 
     // TODO: Once remaining widgets are moved to the new react model, remove this and just use IWidgetConfig everywhere.
     const isWidgetConfig = (t: WidgetType, w: IWidgetConfig | IWidget): w is IWidgetConfig => {
@@ -188,7 +188,7 @@ export class WidgetsService
       {
         url: isWidgetConfig(type, widget)
           ? widget.url
-          : widget.url(this.hostsService.streamlabs, this.userService.widgetToken),
+          : widget.url(this.hostsService.api, this.userService.widgetToken),
         width: widgetTransform.width,
         height: widgetTransform.height,
       },
@@ -218,8 +218,8 @@ export class WidgetsService
   }
 
   getWidgetUrl(type: WidgetType) {
-    if (!this.userService.isLoggedIn || !WidgetDefinitions[type]) return;
-    return WidgetDefinitions[type].url(this.hostsService.streamlabs, this.userService.widgetToken);
+    if (!this.userService.hasCloud || !WidgetDefinitions[type]) return;
+    return WidgetDefinitions[type].url(this.hostsService.api, this.userService.widgetToken);
   }
 
   getWidgetComponent(type: WidgetType): TWindowComponentName {
@@ -245,7 +245,7 @@ export class WidgetsService
   @Throttle(1000)
   playAlert(alertType: TAlertType) {
     const config = this.alertsConfig[alertType];
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const headers = authorizedHeaders(this.userService.apiToken);
 
     return fetch(
@@ -327,13 +327,13 @@ export class WidgetsService
    * returns -1 if it's no type detected
    */
   getWidgetTypeByUrl(url: string): WidgetType | -1 {
-    if (!this.userService.views.isLoggedIn) return -1;
+    if (!this.userService.hasCloud) return -1;
 
     const type = Number(
       Object.keys(WidgetDefinitions).find(WidgetType => {
         // TODO: index
         // @ts-ignore
-        let regExpStr = WidgetDefinitions[WidgetType].url(this.hostsService.streamlabs, '')
+        let regExpStr = WidgetDefinitions[WidgetType].url(this.hostsService.api, '')
           .split('?')[0]
           .replace(/\//g, '\\/');
         regExpStr = `${regExpStr}([A-z0-9]+)?(\\?token=[A-z0-9]+)?$`; // allow only 'token' get param
@@ -525,16 +525,12 @@ export class WidgetsService
       widgetsWithNewAPI.push(WidgetType.ChatBox);
     }
 
-    return getWidgetsConfig(
-      this.hostsService.streamlabs,
-      this.userService.widgetToken,
-      widgetsWithNewAPI,
-    );
+    return getWidgetsConfig(this.hostsService.api, this.userService.widgetToken, widgetsWithNewAPI);
   }
 
   get alertsConfig() {
     const platforms = Object.keys(this.userService.views.platforms || []) as TPlatform[];
-    return getAlertsConfig(this.hostsService.streamlabs, platforms);
+    return getAlertsConfig(this.hostsService.api, platforms);
   }
 
   // make a request to widgets API

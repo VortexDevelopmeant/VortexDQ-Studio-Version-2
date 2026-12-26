@@ -10,6 +10,7 @@ import {
   SceneCollectionsService,
   UsageStatisticsService,
   UserService,
+  VortexdqAccountService,
   WindowsService,
 } from 'app-services';
 import { EDismissable } from 'services/dismissables';
@@ -38,6 +39,7 @@ interface IOnboardingInitialization {
 }
 
 type TNavigationModifier =
+  | 'signedIn'
   | 'recordingMode'
   | 'loggedIn'
   | 'isPartialSLAuth'
@@ -182,10 +184,13 @@ class OnboardingPath {
 
     const fromCurrentStep = {
       [EOnboardingSteps.Splash]: () => {
-        return advanceToConnectMoreOr(() => ({
+        // Already signed in on the splash screen: nothing left to ask on the login steps
+        if (modifiers.signedIn) return fromCurrentStep[EOnboardingSteps.Login]();
+
+        return {
           name: modifiers.recordingMode ? EOnboardingSteps.RecordingLogin : EOnboardingSteps.Login,
-          isSkippable: modifiers.loggedIn,
-        }));
+          isSkippable: modifiers.recordingMode,
+        };
       },
       [EOnboardingSteps.RecordingLogin]: () => {
         if (modifiers.obsInstalled) return { name: EOnboardingSteps.OBSImport };
@@ -255,6 +260,7 @@ OnboardingServiceState.register();
 export class OnboardingV2Service extends Service {
   @Inject() private recordingModeService: RecordingModeService;
   @Inject() private userService: UserService;
+  @Inject() private vortexdqAccountService: VortexdqAccountService;
   @Inject() private obsImporterService: ObsImporterService;
   @Inject() private sceneCollectionsService: SceneCollectionsService;
   @Inject() private usageStatisticsService: UsageStatisticsService;
@@ -280,6 +286,7 @@ export class OnboardingV2Service extends Service {
 
   get modifiers(): TModifiers {
     return {
+      signedIn: this.vortexdqAccountService.state.signedIn,
       loggedIn: this.userService.views.isLoggedIn,
       isPartialSLAuth: this.userService.views.isPartialSLAuth,
       isUltra: this.userService.views.isPrime,

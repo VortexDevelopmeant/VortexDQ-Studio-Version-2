@@ -165,7 +165,7 @@ export class GrowService extends StatefulService<IGrowServiceState> {
 
   init() {
     super.init();
-    this.userService.userLogin.subscribe(() => {
+    this.userService.cloudLogin.subscribe(() => {
       this.fetchGoals();
       this.fetchAnalytics();
       this.fetchUniversityProgress();
@@ -174,7 +174,7 @@ export class GrowService extends StatefulService<IGrowServiceState> {
   }
 
   formGoalRequest(method = 'GET', body?: any) {
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/growth/goal`;
+    const url = `https://${this.hostsService.api}/api/v5/slobs/growth/goal`;
     const headers = authorizedHeaders(
       this.userService.apiToken,
       new Headers({ 'Content-Type': 'application/json' }),
@@ -191,7 +191,7 @@ export class GrowService extends StatefulService<IGrowServiceState> {
   }
 
   fetchAnalytics() {
-    const url = `https://${this.hostsService.streamlabs}/api/v5/slobs/dashboard-analytics`;
+    const url = `https://${this.hostsService.api}/api/v5/slobs/dashboard-analytics`;
     const headers = authorizedHeaders(
       this.userService.apiToken,
       new Headers({ 'Content-Type': 'application/json' }),
@@ -226,8 +226,8 @@ export class GrowService extends StatefulService<IGrowServiceState> {
   }
 
   fetchUniversityProgress() {
-    if (!this.userService.isLoggedIn) return;
-    const url = `https://${this.hostsService.streamlabs}/university/api/user/info/${this.userService.widgetToken}`;
+    if (!this.userService.hasCloud) return;
+    const url = `https://${this.hostsService.api}/university/api/user/info/${this.userService.widgetToken}`;
     const req = new Request(url);
     jfetch<{ user: IUniversityProgress }>(req).then(json =>
       this.SET_UNIVERSITY_PROGRESS(json.user),

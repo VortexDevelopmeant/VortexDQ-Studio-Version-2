@@ -168,7 +168,7 @@ export class VisionService extends Service {
       return this.stop();
     });
 
-    this.userService.userLogin.subscribe(() => {
+    this.userService.cloudLogin.subscribe(() => {
       if (this.enabledState.isEnabled) {
         void this.ensureRunning();
       }
@@ -179,7 +179,7 @@ export class VisionService extends Service {
       void this.stop();
     });
 
-    if (this.userService.isLoggedIn && this.enabledState.isEnabled) {
+    if (this.userService.hasCloud && this.enabledState.isEnabled) {
       void this.ensureRunning();
     }
   }
@@ -266,7 +266,7 @@ export class VisionService extends Service {
         return;
       }
 
-      if (!this.userService.isLoggedIn) {
+      if (!this.userService.hasCloud) {
         this.log('Vision is not supported for logged-out users.');
         return;
       }
@@ -408,7 +408,7 @@ export class VisionService extends Service {
 
   private async forwardEventToApi(payload: unknown) {
     return await this.authPostWithTimeout(
-      `https://${this.hostsService.streamlabs}/api/v5/vision/desktop/event`,
+      `https://${this.hostsService.api}/api/v5/vision/desktop/event`,
       payload,
       8_000,
     );
@@ -551,7 +551,7 @@ export class VisionService extends Service {
 
   async testEvent(type: string, game: string = 'fortnite') {
     return await this.authPostWithTimeout(
-      `https://${this.hostsService.streamlabs}/api/v5/vision/desktop/test-event`,
+      `https://${this.hostsService.api}/api/v5/vision/desktop/test-event`,
       {
         game,
         events: [{ name: type }],

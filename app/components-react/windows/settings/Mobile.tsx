@@ -20,7 +20,7 @@ export function MobileSettings() {
   const enabled = useRealmObject(RemoteControlService.state).enabled;
 
   const { isLoggedIn, websocketsEnabled, token, port } = useVuex(() => ({
-    isLoggedIn: UserService.views.isLoggedIn,
+    isLoggedIn: UserService.hasCloud,
     websocketsEnabled: TcpServerService.state.websockets.enabled,
     token: TcpServerService.state.token,
     port: TcpServerService.state.websockets.port,
@@ -62,7 +62,7 @@ export function MobileSettings() {
       <h2>{$t('Mobile Streaming')}</h2>
       <ObsSettingsSection>
         <div style={{ marginBottom: '8px' }}>
-          {$t('Stream your phone camera or mobile game on the go with Streamlabs Mobile App.')}
+          {$t('Stream your phone camera or mobile game on the go with VortexDQ Mobile App.')}
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-around' }}>
           {['ios', 'android'].map(os => (
@@ -81,7 +81,7 @@ export function MobileSettings() {
       <ObsSettingsSection>
         <div>
           {$t(
-            'The free Streamlabs Controller app allows you to control VortexDQ Studio from your iOS or Android device. You must be logged in to use this feature.',
+            'The free VortexDQ Controller app allows you to control VortexDQ Studio from your iOS or Android device. You must be logged in to use this feature.',
           )}
           <br />
           <br />

@@ -17,7 +17,7 @@ export const USER_STATE_SCHEMA_URL = `${REACTIVE_SOURCES_ORIGIN}/schema.json`;
  * Supports wildcards (*) for matching dynamic subdomains.
  */
 const HOSTNAME_PATTERNS = [
-  'reactive-sources.streamlabs.com',
+  'vortexdq.com',
   '*-sl-dynamic-overlays-demo.streamlabs.workers.dev',
   'sl-dynamic-overlays-demo.streamlabs.workers.dev',
 ];

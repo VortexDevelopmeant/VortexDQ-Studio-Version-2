@@ -10,6 +10,7 @@ import React, {
 import { getPlatformService, platformLabels, TPlatform } from '../../../services/platforms';
 import cx from 'classnames';
 import { $t } from '../../../services/i18n';
+import { MAX_MULTISTREAM_TARGETS } from '../../../services/multistream';
 import styles from './DestinationSwitchers.m.less';
 import { ICustomStreamDestination } from '../../../services/settings/streaming';
 import PlatformLogo from '../../shared/PlatformLogo';
@@ -33,13 +34,12 @@ export const DestinationSwitchers = memo((p: { disabled?: boolean }) => {
     renderedPlatforms,
     isDualOutputMode,
     isPrime,
+    canMultistream,
     disableCustomDestinationSwitchers,
     disableNonUltraSwitchers,
     nonPrimeBothDisplayPlatform,
     getUsername,
     isLoading,
-    isFacebookGrandfathered,
-    isTikTokGrandfathered,
     activeDisplayPlatforms,
     isUpdateMode,
     isLiveOutputEditingEnabled,
@@ -110,6 +110,60 @@ export const DestinationSwitchers = memo((p: { disabled?: boolean }) => {
     [enabledDestRef, enabledPlatformsRef],
   );
 
+  // Several places per output go through the VortexDQ server, which takes a VortexDQ account.
+  // Without that it is one target, or two in Dual Output, straight to the platforms.
+  const maxDirectTargets = isDualOutputMode ? 2 : 1;
+  const maxTargets = canMultistream ? MAX_MULTISTREAM_TARGETS : maxDirectTargets;
+
+  /** Tells the user why a target can't be switched on, if that is the case */
+  const checkTargetLimit = useCallback(() => {
+    const total = enabledPlatformsRef.current.length + enabledDestRef.current.length;
+    if (total < maxTargets) return true;
+
+    alertInfo({
+      name: 'switcher-info-alert',
+      text: canMultistream
+        ? $t('You can stream to at most 4 destinations at a time.')
+        : $t('Sign in with your VortexDQ account to stream to several places at once.'),
+    });
+    return false;
+  }, [maxTargets, canMultistream]);
+
+  /** The server gets its targets when the stream starts */
+  const checkNotLive = useCallback(() => {
+    if (!isUpdateMode) return true;
+    alertInfo({
+      name: 'switcher-info-alert',
+      text: $t('Stop your stream first to change where it goes.'),
+    });
+    return false;
+  }, [isUpdateMode]);
+
+  const toggleNonUltraPlatform = useCallback(
+    (platform: TPlatform, enabled: boolean) => {
+      if (!checkNotLive()) return enabledPlatformsRef.current.includes(platform);
+
+      if (enabled && maxTargets === 1 && !enabledDestRef.current.length) {
+        // Switch over to this platform
+        enabledPlatformsRef.current = [platform];
+      } else if (enabled) {
+        if (!checkTargetLimit()) return false;
+        enabledPlatformsRef.current.push(platform);
+      } else {
+        enabledPlatformsRef.current = enabledPlatformsRef.current.filter(p => p !== platform);
+      }
+
+      if (!enabledPlatformsRef.current.length) {
+        enabledPlatformsRef.current.push(platform);
+      }
+
+      emitSwitch();
+
+      return enabledPlatformsRef.current.includes(platform);
+    },
+    [enabledPlatformsRef, emitSwitch, maxTargets, checkTargetLimit, checkNotLive],
+  );
+
   const togglePlatform = useCallback(
     (platform: TPlatform, enabled: boolean) => {
       // In update mode, prevent toggling off the last platform for a display orientation
@@ -139,63 +193,28 @@ export const DestinationSwitchers = memo((p: { disabled?: boolean }) => {
       emitSwitch();
       return enabledPlatformsRef.current.includes(platform);
     },
-    [emitSwitch, isPrime, disabledHorizontalUltraSwitcher, disabledVerticalUltraSwitcher],
+    [
+      emitSwitch,
+      isPrime,
+      toggleNonUltraPlatform,
+      disabledHorizontalUltraSwitcher,
+      disabledVerticalUltraSwitcher,
+    ],
   );
 
-  const toggleNonUltraPlatform = useCallback(
-    (platform: TPlatform, enabled: boolean) => {
-      // TikTok and Facebook users can always go live with those platforms
-      let maxPlatforms = 2;
+  const toggleNonUltraDestination = useCallback(
+    (index: number, enabled: boolean) => {
+      if (!checkNotLive()) return enabledDestRef.current.includes(index);
+      if (enabled && !checkTargetLimit()) return false;
 
-      // Expand the maximum allowed platforms for TikTok and Facebook grandfathered users.
-      if (
-        enabled &&
-        isFacebookGrandfathered &&
-        (platform === 'facebook' || enabledPlatformsRef.current.includes('facebook'))
-      ) {
-        maxPlatforms++;
-      }
-
-      if (
-        enabled &&
-        isTikTokGrandfathered &&
-        (platform === 'tiktok' || enabledPlatformsRef.current.includes('tiktok'))
-      ) {
-        maxPlatforms++;
-      }
-
+      enabledDestRef.current = enabledDestRef.current.filter(dest => dest !== index);
       if (enabled) {
-        const total = enabledPlatformsRef.current.length + enabledDestRef.current.length;
-        if (total >= maxPlatforms) {
-          const text =
-            maxPlatforms > 2
-              ? $t(
-                  "You've reached the maximum number of streaming destinations. Upgrade to Ultra to enable multistreaming.",
-                )
-              : $t(
-                  "You've reached the maximum of 2 streaming destinations. Upgrade to Ultra to enable multistreaming.",
-                );
-
-          alertInfo({
-            name: 'switcher-info-alert',
-            text,
-          });
-          return false;
-        }
-        enabledPlatformsRef.current.push(platform);
-      } else {
-        enabledPlatformsRef.current = enabledPlatformsRef.current.filter(p => p !== platform);
+        enabledDestRef.current.push(index);
       }
-
-      if (!enabledPlatformsRef.current.length) {
-        enabledPlatformsRef.current.push(platform);
-      }
-
-      emitSwitch();
-
-      return enabledPlatformsRef.current.includes(platform);
+      emitSwitch(index, enabled);
+      return enabledDestRef.current.includes(index);
     },
-    [enabledPlatformsRef, emitSwitch, isFacebookGrandfathered, isTikTokGrandfathered],
+    [emitSwitch, enabledDestRef, checkTargetLimit, checkNotLive],
   );
 
   const toggleDestination = useCallback(
@@ -215,31 +234,7 @@ export const DestinationSwitchers = memo((p: { disabled?: boolean }) => {
 
       return enabledDestRef.current.includes(index);
     },
-    [emitSwitch, enabledDestRef, isPrime],
-  );
-
-  const toggleNonUltraDestination = useCallback(
-    (index: number, enabled: boolean) => {
-      if (enabled) {
-        const total = enabledPlatformsRef.current.length + enabledDestRef.current.length;
-        if (total >= 2) {
-          alertInfo({
-            name: 'switcher-info-alert',
-            text: $t(
-              "You've reached the maximum of 2 streaming destinations. Upgrade to Ultra to enable multistreaming.",
-            ),
-          });
-          return false;
-        }
-      }
-      enabledDestRef.current = enabledDestRef.current.filter(dest => dest !== index);
-      if (enabled) {
-        enabledDestRef.current.push(index);
-      }
-      emitSwitch(index, enabled);
-      return enabledDestRef.current.includes(index);
-    },
-    [enabledDestRef],
+    [emitSwitch, enabledDestRef, isPrime, toggleNonUltraDestination],
   );
 
   // Because the conditional logic for the Go Live window changes frequently, track the
@@ -380,7 +375,7 @@ const DestinationSwitcher = memo(
             alertInfo({
               name: 'switcher-info-alert',
               text: $t(
-                'Select a different display for %{platform} to toggle on another destination, or upgrade to Ultra to enable multistreaming.',
+                'Select a different display for %{platform} to toggle on another destination.',
                 { platform: p.bothDisplayPlatformLabel },
               ),
             });

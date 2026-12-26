@@ -5,11 +5,11 @@ import { $t } from 'services/i18n';
 
 const loadingStrings = () => [
   'Sources are elements you add to your stream like video & audio feeds, text, images, alerts, and widgets.',
-  'Download the Streamlabs Controller app from your mobile device to control your stream from your phone.',
+  'Download the VortexDQ Controller app from your mobile device to control your stream from your phone.',
   'Widgets are dynamic, interactive elements you can add to you stream.',
   'Our App Store contains over 50 apps to take your stream to the next level.',
   'With multistream, you can stream to Twitch, YouTube, Kick, TikTok, X (Twitter), Patreon, and more at the same time.',
-  'You can customize the design of your tip page from the Streamlabs Dashboard online.',
+  'You can customize the design of your tip page from the VortexDQ Dashboard online.',
   'You can edit the sounds of your stream alerts from the Alert Box properties menu.',
   'Access thousands professionally-made themes from the left sidebar.',
   'All of our themes are created by professional (human) designers.',
@@ -31,7 +31,7 @@ const loadingStrings = () => [
   'The editor is fully customizable. Try repositioning things from the Layout Editor.',
   'Studio Mode allows you to customize a scene while you are live before your viewers can see it.',
   'With the Highlighter, you can save clips during your stream and publish them to YouTube.',
-  "You can login to Streamlabs from any device, and we'll load your scenes from the cloud.",
+  "You can login to VortexDQ from any device, and we'll load your scenes from the cloud.",
   'As your scenes get more complex, try managing your sources in folders.',
   'Group multiple sources together in Folders to keep your scenes organized.',
   'To fine-tune the positioning of a source, select it from the editor then press any arrow key.',

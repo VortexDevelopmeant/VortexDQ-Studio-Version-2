@@ -112,9 +112,9 @@ export class VisionUpdater {
   private getManifestUrl(): string {
     const cacheBuster = Math.floor(Date.now() / 1000);
     if (VisionUpdater.getEnvironment() === 'staging') {
-      return `https://cdn-vision-builds.streamlabs.com/staging/manifest_win_x86_64.json?t=${cacheBuster}`;
+      return `https://vortexdq.com/studio/assets/staging/manifest_win_x86_64.json?t=${cacheBuster}`;
     } else {
-      return `https://cdn-vision-builds.streamlabs.com/production/manifest_win_x86_64.json?t=${cacheBuster}`;
+      return `https://vortexdq.com/studio/assets/production/manifest_win_x86_64.json?t=${cacheBuster}`;
     }
   }
   /**

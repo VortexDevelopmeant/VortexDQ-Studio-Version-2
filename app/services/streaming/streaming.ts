@@ -562,6 +562,12 @@ export class StreamingService
     // show the GoLive checklist
     this.UPDATE_STREAM_INFO({ lifecycle: 'runChecklist' });
 
+    // Sending one output to several places goes through the VortexDQ server
+    if (this.views.shouldSetupRestream && !this.restreamService.views.canEnableRestream) {
+      this.setError('MULTISTREAM_SIGN_IN');
+      return;
+    }
+
     // all platforms to stream
     const platforms = this.views.enabledPlatforms;
 
@@ -2684,7 +2690,7 @@ export class StreamingService
     // The enhanced broadcasting instance carries Twitch, so it has to use the canvas Twitch is
     // assigned to. Outside dual output mode there is only the horizontal canvas.
     // Note: do not infer this from the horizontal display's ingest server. When both displays
-    // are being restreamed, the horizontal server is a Streamlabs ingest whether or not Twitch
+    // are being restreamed, the horizontal server is a VortexDQ ingest whether or not Twitch
     // is on that display, so Twitch on the vertical display would be sent landscape.
     const display = this.views.isDualOutputMode
       ? this.views.getPlatformDisplayType('twitch')
@@ -5121,9 +5127,7 @@ export class StreamingService
       .then(({ response }) => {
         if (linkToDriverInfo && response === 1) {
           this.outputErrorOpen = false;
-          remote.shell.openExternal(
-            'https://howto.streamlabs.com/streamlabs-obs-19/nvidia-graphics-driver-clean-install-tutorial-7000',
-          );
+          remote.shell.openExternal('https://vortexdq.com/support');
         } else {
           let expectedResponse = 1;
           if (linkToDriverInfo) {
@@ -5245,7 +5249,7 @@ export class StreamingService
   }
 
   private recordGoals(duration: number) {
-    if (!this.userService.isLoggedIn) return;
+    if (!this.userService.hasCloud) return;
     const hoursStreamed = Math.floor(duration / 60 / 60);
     this.growService.incrementGoal('stream_hours_per_month', hoursStreamed);
     this.growService.incrementGoal('stream_times_per_week', 1);

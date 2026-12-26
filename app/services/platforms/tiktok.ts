@@ -136,7 +136,7 @@ export class TikTokService
   };
 
   get authUrl() {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const query = `_=${Date.now()}&skip_splash=true&external=electron&tiktok&force_verify&origin=slobs`;
     return `https://${host}/slobs/login?${query}`;
   }
@@ -314,7 +314,7 @@ export class TikTokService
   // Note, this needs to be here but should never be called, because we
   // currently don't make any calls directly to TikTok
   async fetchNewToken(): Promise<void> {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/tiktok/refresh`;
     const headers = authorizedHeaders(this.userService.apiToken!);
     const request = new Request(url, { headers });
@@ -407,11 +407,11 @@ export class TikTokService
    * @remark If a user is live and attempts to go live via another
    * another streaming method such as TikTok's app, this stream will continue
    * and the other stream will be prevented from going live. If another instance
-   * of Streamlabs attempts to go live to TikTok, the first stream will be ended
+   * of VortexDQ attempts to go live to TikTok, the first stream will be ended
    * and Desktop will enter a reconnecting state, which eventually times out.
    */
   async startStream(opts: ITikTokStartStreamOptions): Promise<ITikTokStartStreamResponse> {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/tiktok/stream/start`;
     const headers = authorizedHeaders(this.userService.apiToken!);
 
@@ -445,7 +445,7 @@ export class TikTokService
   }
 
   async endStream(id: string) {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/tiktok/stream/${id}/end`;
     const headers = authorizedHeaders(this.userService.apiToken!);
     const request = new Request(url, { headers, method: 'POST' });
@@ -561,7 +561,7 @@ export class TikTokService
    * status every time the user sets the go live settings.
    */
   async fetchLiveAccessStatus(): Promise<void | ITikTokLiveScopeResponse | ITikTokError> {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/tiktok/info`;
     const headers = authorizedHeaders(this.userService.apiToken);
     const request = new Request(url, { headers });
@@ -590,7 +590,7 @@ export class TikTokService
    * show live approval status.
    */
   async searchGames(searchString: string): Promise<IGame[]> {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/tiktok/info?category=${searchString}`;
     const headers = authorizedHeaders(this.userService.apiToken);
     const request = new Request(url, { headers });
@@ -693,7 +693,7 @@ export class TikTokService
   }
 
   get infoUrl(): string {
-    return 'https://streamlabs.com/content-hub/post/how-to-go-live-on-tiktok';
+    return 'https://vortexdq.com/products/studio/';
   }
 
   get applicationUrl(): string {
@@ -701,7 +701,7 @@ export class TikTokService
   }
 
   get mergeUrl(): string {
-    return 'https://streamlabs.com/dashboard#/settings/account-settings/platforms';
+    return 'https://vortexdq.com/dashboard';
   }
 
   get guidelinesUrl(): string {
@@ -724,7 +724,7 @@ export class TikTokService
     return I18nService.instance.state.locale;
   }
 
-  // this is Streamlabs' app id
+  // this is VortexDQ' app id
   get id(): string {
     return 'GL6399433079641606942';
   }

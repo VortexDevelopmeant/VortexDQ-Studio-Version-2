@@ -204,7 +204,7 @@ export function useAuth() {
         await remote.dialog.showMessageBox(remote.getCurrentWindow(), {
           type: 'warning',
           message: $t(
-            'Streamlabs requires additional permissions from your Twitch account. Please log in with Twitch to continue.',
+            'VortexDQ requires additional permissions from your Twitch account. Please log in with Twitch to continue.',
           ),
           title: $t('Twitch Authentication Error'),
           buttons: [$t('Refresh Login')],
@@ -249,12 +249,12 @@ export function useAuth() {
 
         if (result === EPlatformCallResult.Error) {
           alertAsync(
-            $t(
-              'This account is already linked to another Streamlabs Account. Please use a different account.',
-            ),
+            $t('The account could not be connected. Check your internet connection and try again.'),
           );
           return false;
         }
+
+        if (result === EPlatformCallResult.Cancelled) return false;
 
         // A non-merge login resolves with `undefined` on success, so only bail on
         // results that explicitly report a problem (e.g. missing Twitch scope)

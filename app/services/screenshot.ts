@@ -31,7 +31,7 @@ export class ScreenshotService extends Service {
 
   async takeScreenshot(display: TDisplayType = 'horizontal') {
     if (typeof obs.NodeObs.OBS_content_takeScreenshot !== 'function') {
-      this.warn($t('Screenshots need a newer version of the Streamlabs backend.'));
+      this.warn($t('Screenshots need a newer version of the VortexDQ backend.'));
       return;
     }
 

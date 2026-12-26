@@ -307,6 +307,16 @@ export class StreamInfoView<T extends Object> extends ViewHandler<T> {
       // doesn't apply. Defer to restream access (grandfathered, or TikTok and one additional target).
       if (!this.isDualOutputMode) return this.getIsValidRestreamConfig();
 
+      // With multistreaming every display can have several targets, but none can be empty
+      if (this.restreamView.canEnableRestream) {
+        const { horizontal, vertical } = this.activeDisplayPlatforms;
+        const destinations = this.activeDisplayDestinations;
+        return (
+          horizontal.length + destinations.horizontal.length > 0 &&
+          vertical.length + destinations.vertical.length > 0
+        );
+      }
+
       // Users can stream to two targets when in dual output mode if
       //  1. 2 Platforms: 1 Horizontal, 1 Vertical
       //  2. 1 Platform, 1 Custom Destination: 1 Horizontal, 1 Vertical

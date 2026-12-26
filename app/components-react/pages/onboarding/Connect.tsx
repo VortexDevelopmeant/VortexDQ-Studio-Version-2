@@ -1,32 +1,22 @@
-import React, { useState, useContext } from 'react';
+import React, { useContext } from 'react';
 import styles from './Connect.m.less';
 import commonStyles from './Common.m.less';
 import { $t } from 'services/i18n';
 import { Services } from 'components-react/service-provider';
 import { useModule } from 'slap';
-import {
-  EPlatform,
-  EPlatformCallResult,
-  TPlatform,
-  externalAuthPlatforms,
-  platformLabels,
-} from 'services/platforms';
+import { EPlatformCallResult, TPlatform, externalAuthPlatforms } from 'services/platforms';
 import * as remote from '@electron/remote';
 import { OnboardingModule } from './Onboarding';
 import { EAuthProcessState } from 'services/user';
-import Signup from './Signup';
 import { SkipContext } from './OnboardingContext';
-import PlatformButton, { PlatformIconButton } from 'components-react/shared/PlatformButton';
-import Translate from 'components-react/shared/Translate';
+import { VortexdqSignIn } from 'components-react/shared/VortexdqSignIn';
 
 export function Connect() {
   const ctx = useContext(SkipContext);
 
-  const { isRelog, loading, authInProgress, authPlatform } = useModule(LoginModule);
-  const { next, isLogin } = useModule(OnboardingModule);
-  // If we come from login singleton view, default to false
-  const [isSignup, setIsSignup] = useState(() => !isLogin);
-  const { OnboardingService, RecordingModeService } = Services;
+  const { loading, authInProgress } = useModule(LoginModule);
+  const { next } = useModule(OnboardingModule);
+  const { OnboardingService } = Services;
 
   function onSkip() {
     if (loading || authInProgress) {
@@ -50,93 +40,11 @@ export function Connect() {
     next();
   }
 
-  const platforms: TPlatform[] = RecordingModeService.views.isRecordingModeEnabled
-    ? ['youtube']
-    : ['twitch', 'youtube', 'tiktok', 'kick', 'facebook'];
-
-  const title = isSignup ? $t('Sign Up') : $t('Log In');
-
   return (
     <div className={styles.pageContainer}>
       <div className={styles.container}>
-        <h1 className={commonStyles.titleContainer}>{title}</h1>
-        {isSignup ? (
-          <Signup onSignupLinkClick={() => setIsSignup(false)} onSuccess={afterLogin} />
-        ) : (
-          <>
-            {!isRelog && <p style={{ marginBottom: 20 }}>{$t('Log in with email/password')}</p>}
-            {isRelog && (
-              <h3 style={{ marginBottom: '16px' }}>
-                {$t(
-                  'Your login has expired. Please reauthenticate to continue using VortexDQ Studio.',
-                )}
-              </h3>
-            )}
-            <div className={styles.streamlabsPlatformContainer}>
-              <PlatformButton
-                platform="streamlabs"
-                loading={loading}
-                disabled={loading || authInProgress}
-                onClick={() => authPlatform('streamlabs', afterLogin)}
-              >
-                <Translate
-                  message={$t('Log in with <span>%{platform}</span>', {
-                    platform: 'Streamlabs ID',
-                  })}
-                >
-                  <span slot="span" style={{ fontWeight: 'bold' }} />
-                </Translate>
-              </PlatformButton>
-            </div>
-
-            <div className={styles.thirdPartyPlatforms}>
-              <p>{$t('Log in with a platform')}</p>
-
-              <div className={styles.thirdPartyPlatformsContainer}>
-                {platforms.map((platform: TPlatform) => (
-                  <PlatformButton
-                    platform={platform}
-                    disabled={loading || authInProgress}
-                    loading={loading}
-                    onClick={() => authPlatform(platform, afterLogin)}
-                    key={platform}
-                    logoSize={
-                      ['twitter', 'tiktok', 'youtube', 'kick', 'patreon'].includes(platform)
-                        ? 15
-                        : undefined
-                    }
-                  >
-                    <Translate
-                      message={$t('Log in with <span>%{platform}</span>', {
-                        platform: platformLabels(platform),
-                      })}
-                    >
-                      <span slot="span" />
-                    </Translate>
-                  </PlatformButton>
-                ))}
-              </div>
-              <div className={styles.extraPlatformsContainer}>
-                <PlatformIconButton
-                  name={EPlatform.Twitter}
-                  platform={EPlatform.Twitter}
-                  disabled={loading || authInProgress}
-                  loading={loading}
-                  onClick={() => authPlatform(EPlatform.Twitter, afterLogin)}
-                  title={$t('Log in with %{platform}', {
-                    platform: platformLabels(EPlatform.Twitter),
-                  })}
-                  style={{ marginLeft: '15px' }}
-                />
-              </div>
-            </div>
-            <div className={styles.signupLinkContainer}>
-              <Translate message={$t("Don't have an account yet? <span>Sign up</span>")}>
-                <a slot="span" onClick={() => setIsSignup(true)} />
-              </Translate>
-            </div>
-          </>
-        )}
+        <h1 className={commonStyles.titleContainer}>{$t('Log In')}</h1>
+        <VortexdqSignIn onSignedIn={afterLogin} />
       </div>
       <div className={styles.svgBackgrounds}>
         <SVGOvalLeftBackground />
@@ -238,8 +146,7 @@ export class LoginModule {
             remote.shell.openExternal('https://twitch.tv/settings/security');
           }
         });
-    } else {
-      // Currently we do not have special handling for generic errors
+    } else if (result !== EPlatformCallResult.Error && result !== EPlatformCallResult.Cancelled) {
       onSuccess();
     }
   }
@@ -251,7 +158,7 @@ export class LoginModule {
       await remote.dialog.showMessageBox(remote.getCurrentWindow(), {
         type: 'warning',
         message: $t(
-          'Streamlabs requires additional permissions from your Twitch account. Please log in with Twitch to continue.',
+          'VortexDQ requires additional permissions from your Twitch account. Please log in with Twitch to continue.',
         ),
         title: 'Twitch Error',
         buttons: [$t('Refresh Login')],

@@ -1,0 +1,87 @@
+# Builds the VortexDQ Studio installer for Windows, installs it over the old VortexDQ Studio 1.0
+# and checks that it starts. Only publish an installer from a run where every job passed.
+name: Windows installer
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main, vortexdq-backend]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.18.0'
+      # The native modules only exist for Windows and macOS, so their install steps are skipped.
+      - run: node .yarn/releases/yarn-3.1.1.cjs install --immutable --mode=skip-build
+      - name: Lint
+        run: node .yarn/releases/yarn-3.1.1.cjs eslint --quiet
+      - name: Test the updater
+        run: |
+          node .yarn/releases/yarn-3.1.1.cjs tsc --target es2018 --module commonjs \
+            --moduleResolution node --allowJs --skipLibCheck --types node \
+            --rootDir . --outDir test-dist test/regular/app-updater.ts
+          node .yarn/releases/yarn-3.1.1.cjs ava -v test-dist/test/regular/app-updater.js
+
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.18.0'
+          cache: yarn
+      - name: Install
+        run: yarn install --immutable
+      - name: Compile
+        run: yarn compile:production
+        env:
+          # Repository secrets. Empty is fine: the matching Connect button is then switched off.
+          VORTEXDQ_TWITCH_CLIENT_ID: ${{ secrets.VORTEXDQ_TWITCH_CLIENT_ID }}
+          VORTEXDQ_GOOGLE_CLIENT_ID: ${{ secrets.VORTEXDQ_GOOGLE_CLIENT_ID }}
+          VORTEXDQ_GOOGLE_CLIENT_SECRET: ${{ secrets.VORTEXDQ_GOOGLE_CLIENT_SECRET }}
+      - name: Package
+        run: yarn package
+        env:
+          # There is no code signing certificate yet, so Windows warns about an unknown publisher.
+          SLOBS_NO_SIGN: 'true'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VortexDQStudio-installer
+          path: dist/*.exe
+          if-no-files-found: error
+          compression-level: 0
+
+  try-it:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: VortexDQStudio-installer
+          path: installer
+      - name: Update from the old app and start
+        shell: pwsh
+        run: |
+          $installer = (Get-ChildItem installer\*.exe | Select-Object -First 1).FullName
+          .\scripts\ci\test-installer.ps1 -Installer $installer -OutputDirectory result
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: startup-test
+          path: result

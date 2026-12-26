@@ -1,10 +1,10 @@
 import { IGameConfig, EGame, EGameState } from './ai-highlighter.models';
 import Utils from 'services/utils';
 
-const titlePath = 'https://cdn.streamlabs.com/static/imgs/game-titles/';
-const thumbnailPath = 'https://cdn.streamlabs.com/static/imgs/game-thumbnails/';
-const heroPath = 'https://cdn.streamlabs.com/static/imgs/hero-images/';
-const exampleVideoPath = 'https://slobs-cdn.streamlabs.com/media/example-videos/';
+const titlePath = 'https://vortexdq.com/studio/assets/static/imgs/game-titles/';
+const thumbnailPath = 'https://vortexdq.com/studio/assets/static/imgs/game-thumbnails/';
+const heroPath = 'https://vortexdq.com/studio/assets/static/imgs/hero-images/';
+const exampleVideoPath = 'https://vortexdq.com/studio/assets/media/example-videos/';
 
 export const FORTNITE_CONFIG: IGameConfig = {
   name: EGame.FORTNITE,
@@ -450,7 +450,7 @@ export function getConfigByGame(game: EGame | undefined): IGameConfig | undefine
   return GAME_CONFIGS[lowercaseGame] || UNSET_CONFIG;
 }
 /**
- * Games supported by Streamlabs Replay, keyed by game id.
+ * Games supported by VortexDQ Replay, keyed by game id.
  * Snapshot of `configs/games.json` on the highlighter CDN. Used as long as the
  * fresh list hasn't been fetched (or the fetch failed). See HighlighterService.fetchReplaySupportedGames
  */

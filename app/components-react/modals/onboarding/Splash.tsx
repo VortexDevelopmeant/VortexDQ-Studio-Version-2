@@ -1,11 +1,11 @@
 import React from 'react';
 import cx from 'classnames';
-import { Button } from 'antd';
 import { $t } from 'services/i18n';
 import { Services } from 'components-react/service-provider';
 import styles from './Common.m.less';
-import { BrandMark, IOnboardingStepProps, useAuth } from './Onboarding';
+import { BrandMark, IOnboardingStepProps } from './Onboarding';
 import Translate from 'components-react/shared/Translate';
+import { VortexdqSignIn } from 'components-react/shared/VortexdqSignIn';
 
 export function Splash(p: IOnboardingStepProps) {
   const { OnboardingV2Service, RecordingModeService } = Services;
@@ -15,8 +15,6 @@ export function Splash(p: IOnboardingStepProps) {
     RecordingModeService.actions.setUpRecordingFirstTimeSetup();
     OnboardingV2Service.actions.takeStep();
   }
-
-  const { SLIDLogin } = useAuth();
 
   function login() {
     // To account for backtracking
@@ -31,17 +29,10 @@ export function Splash(p: IOnboardingStepProps) {
         <h1>{$t('Welcome to VortexDQ Studio')}</h1>
         <span className={styles.splashSubtitle}>
           {$t(
-            'Create an account or log in to unlock the most useful features like Multistreaming, Themes, Highlighter, App Store, Collab Cam, and more!',
+            'Log in with your VortexDQ account to stream, and to bring guests into your show with a link.',
           )}
         </span>
-        <Button onClick={SLIDLogin} type="primary" className={styles.bigButton}>
-          {$t('Create an account')}
-          &nbsp;
-          <i className="icon-pop-out-2" />
-        </Button>
-        <Translate message="Already have an account? <link>Log In</link>">
-          <a onClick={login} slot="link" />
-        </Translate>
+        <VortexdqSignIn className={styles.bigButton} onSignedIn={login} />
       </div>
       <span className={styles.splashCtaSecondary}>
         <Translate message="Just looking to record? <link>Start here</link>">

@@ -1,0 +1,87 @@
+# Installs the old VortexDQ Studio, installs the new one over it the way an update does, and checks
+# that the new one starts, keeps running and removes the old one.
+param(
+  [Parameter(Mandatory)] [string] $Installer,
+  [Parameter(Mandatory)] [string] $OutputDirectory
+)
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
+
+$site = 'https://vortexdq.com/projects/studio/download'
+$oldFile = 'VortexDQStudioSetup-1.0.5.6-x64.exe'
+$oldHash = '34735aacccbf7fd8f56931d636ea729a6d57c0d60ceb3a54ac79125ec140d733'
+$oldApp = "$env:LOCALAPPDATA\Programs\VortexDQ Studio\VortexDQStudio.exe"
+$newApp = "$env:ProgramFiles\VortexDQ Studio\VortexDQ Studio.exe"
+$data = "$env:APPDATA\vortexdq-studio"
+
+function Install([string] $file, [string[]] $arguments, [int] $minutes) {
+  $process = Start-Process -FilePath $file -ArgumentList $arguments -PassThru
+  $null = $process.Handle # keeps the exit code available
+  if (-not $process.WaitForExit($minutes * 60000)) { throw "$file did not finish in $minutes minutes" }
+  if ($process.ExitCode -ne 0) { throw "$file ended with code $($process.ExitCode)" }
+}
+
+function Save-Screenshot([string] $name) {
+  try {
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+    $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+    $bitmap.Save((Join-Path $OutputDirectory "$name.png"))
+  } catch {
+    Write-Host "No screenshot: $_"
+  }
+}
+
+function Wait-Log([string] $text, [int] $seconds) {
+  $deadline = (Get-Date).AddSeconds($seconds)
+  while ((Get-Date) -lt $deadline) {
+    if (Select-String -Path "$data\app.log" -SimpleMatch $text -Quiet -ErrorAction Ignore) { return }
+    if ($app.HasExited) { throw "The app closed (code $($app.ExitCode)) before logging: $text" }
+    Start-Sleep -Seconds 2
+  }
+  throw "The app did not log this within $seconds seconds: $text"
+}
+
+$old = Join-Path $env:RUNNER_TEMP $oldFile
+Invoke-WebRequest "$site/$oldFile" -OutFile $old
+if ((Get-FileHash $old -Algorithm SHA256).Hash -ne $oldHash) { throw 'Unexpected old installer' }
+Install $old @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') 10
+if (-not (Test-Path $oldApp)) { throw 'The old app was not installed' }
+Write-Host 'Old app installed'
+
+Install $Installer @('/S') 15
+if (-not (Test-Path $newApp)) { throw 'The new app was not installed' }
+Write-Host "New app installed: $((Get-Item $newApp).VersionInfo.FileVersion)"
+
+try {
+  # --skip-update: the live feed may already offer a newer version than the one being tested.
+  $app = Start-Process -FilePath $newApp -ArgumentList '--skip-update' -PassThru
+  $null = $app.Handle
+  Wait-Log 'App init finished' 180
+  Write-Host 'New app started'
+  Wait-Log 'Removed the old VortexDQ Studio' 120
+  if (Test-Path $oldApp) { throw 'The old app is still there' }
+  Write-Host 'Old app removed'
+
+  Start-Sleep -Seconds 30
+  $app.Refresh()
+  if ($app.HasExited) { throw "The app closed by itself (code $($app.ExitCode))" }
+  if (-not (Get-Process -Name obs64 -ErrorAction Ignore)) { throw 'The video engine is not running' }
+  if (-not (Test-Path $newApp)) { throw 'Removing the old app also removed the new one' }
+
+  $shortcut = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\VortexDQ Studio.lnk"
+  if (-not (Test-Path $shortcut)) { throw 'The Start menu shortcut is missing' }
+
+  $title = (Get-Process -Id $app.Id).MainWindowTitle
+  Write-Host "Main window: '$title'"
+  if (-not $title) { throw 'The main window is not visible' }
+  Write-Host 'PASSED'
+} finally {
+  Save-Screenshot 'screen'
+  Copy-Item "$data\app.log" $OutputDirectory -ErrorAction Ignore
+  Copy-Item "$data\node-obs\logs" $OutputDirectory -Recurse -ErrorAction Ignore
+  if ($app -and -not $app.HasExited) { taskkill /PID $app.Id /T /F | Out-Null }
+}

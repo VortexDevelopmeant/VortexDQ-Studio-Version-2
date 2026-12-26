@@ -5,6 +5,7 @@ import EditStreamWindow from './windows/go-live/EditStreamWindow';
 import IconLibraryProperties from './windows/IconLibraryProperties';
 import ScreenCaptureProperties from './windows/ScreenCaptureProperties';
 import GuestCamProperties from './windows/GuestCamProperties';
+import StreamAlerts from './windows/StreamAlerts';
 import News from './windows/notifications/News';
 import PerformanceMetrics from './shared/PerformanceMetrics';
 import Display from './shared/Display';
@@ -62,6 +63,7 @@ export const components = {
   IconLibraryProperties,
   ScreenCaptureProperties,
   GuestCamProperties: createRoot(GuestCamProperties),
+  StreamAlerts: createRoot(StreamAlerts),
   News,
   PerformanceMetrics,
   ManageSceneCollections,

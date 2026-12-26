@@ -281,7 +281,7 @@ function AnimationSettingsPanel() {
  */
 function DonationSettings() {
   const { HostsService, UsageStatisticsService, MagicLinkService } = Services;
-  const host = HostsService.streamlabs;
+  const host = HostsService.api;
 
   function openDonationSettings() {
     MagicLinkService.actions.openDonationSettings();

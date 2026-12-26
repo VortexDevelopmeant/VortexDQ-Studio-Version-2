@@ -45,7 +45,7 @@ function StudioFooterComponent() {
   } = useVuex(
     () => ({
       streamingStatus: StreamingService.views.streamingStatus,
-      isLoggedIn: UserService.views.isLoggedIn,
+      isLoggedIn: UserService.hasCloud,
       supportsScheduling: StreamingService.views.supports('stream-schedule'),
       streamQuality: PerformanceService.views.streamQuality,
       recordingModeEnabled: RecordingModeService.views.isRecordingModeEnabled,
@@ -112,8 +112,8 @@ function StudioFooterComponent() {
   // The dot is the whole notification wherever the bubble is suppressed, so it
   // needs a text equivalent rather than being colour alone.
   const kevinLabel = hasPendingApproval
-    ? $t('Streamlabs Desktop Support — approval needed')
-    : $t('Streamlabs Desktop Support');
+    ? $t('VortexDQ Studio Support - approval needed')
+    : $t('VortexDQ Studio Support');
 
   const openKevinSupport = useCallback(() => {
     // A one-off window, not showWindow(): there is only one shared `child` window,
@@ -123,7 +123,7 @@ function StudioFooterComponent() {
     WindowsService.actions.createOneOffWindow(
       {
         componentName: 'KevinSupport',
-        title: $t('Streamlabs Desktop Support'),
+        title: $t('VortexDQ Studio Support'),
         queryParams: {},
         size: { width: 900, height: 640, minWidth: 560, minHeight: 420 },
       },

@@ -5,11 +5,11 @@
   "VortexDQ Studio needs additional permissions. Grant permissions in the pop-up dialogs to continue.": "VortexDQ Studio heeft aanvullende machtigingen nodig. Verleen machtigingen in de pop-upvensters om door te gaan.",
   "Microphone": "Microfoon",
   "Webcam": "Webcam",
-  "You've merged a Streamlabs ID to your account, please log back in to ensure you have the right credentials.": "U heeft een Streamlabs ID toegevoegd aan uw account. Meld u weer aan om, zodat u de juiste aanmeldingsgegevens heeft.",
+  "You've merged a VortexDQ account to your account, please log back in to ensure you have the right credentials.": "U heeft een VortexDQ account toegevoegd aan uw account. Meld u weer aan om, zodat u de juiste aanmeldingsgegevens heeft.",
   "Enable Live Streaming?": "Livestreaming inschakelen?",
   "VortexDQ Studio is currently in recording mode, which hides live streaming features. Would you like to enable live streaming features? You can disable them again in General settings.": "VortexDQ Studio staat momenteel in opnamemodus. Hierbij worden de functies voor livestreaming verborgen. Wilt u de functies voor livestreaming inschakelen? U kunt deze weer uitschakelen in Algemene instellingen.",
   "Enable Streaming": "Streaming inschakelen",
-  "This account is already linked to another Streamlabs Account. Please use a different account.": "Dit account is al gekoppeld aan een ander Streamlabs-account. Gebruik een ander account.",
+  "This account is already linked to another VortexDQ account. Please use a different account.": "Dit account is al gekoppeld aan een ander VortexDQ-account. Gebruik een ander account.",
   "Successfully unlinked account": "Account succesvol ontkoppeld",
   "Successfully merged account": "Account succesvol samengevoegd",
   "Account merge error": "Fout bij het samenvoegen van accounts",
@@ -22,6 +22,6 @@
   "Authentication Error": "Authenticatiefout",
   "Diagnostic Report Uploaded Successfully": "Diagnostisch rapport is geüpload",
   "Copy Report ID": "Rapport-ID kopiëren",
-  "The diagnostic report was securely uploaded, and the Report ID below has been copied to your clipboard. Please provide the Report ID to the Streamlabs Streamer Success Team.": "Het diagnoserapport is veilig geüpload en de onderstaande rapport-ID is naar je klembord gekopieerd. Geef het rapport-ID door aan het Streamlabs Streamer Success-team.",
+  "The diagnostic report was securely uploaded, and the Report ID below has been copied to your clipboard. Please provide the Report ID to the VortexDQ support team.": "Het diagnoserapport is veilig geüpload en de onderstaande rapport-ID is naar je klembord gekopieerd. Geef het rapport-ID door aan het VortexDQ support-team.",
   "Unknown %{platform} error": "Unknown %{platform} error"
 }

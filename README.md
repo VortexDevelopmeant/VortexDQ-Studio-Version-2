@@ -1,8 +1,8 @@
 # VortexDQ Studio
 
 VortexDQ Studio is a modified version of [Streamlabs Desktop](https://github.com/streamlabs/desktop),
-licensed under the GPL-3.0. It is not affiliated with or endorsed by Streamlabs. Accounts, widgets,
-Ultra, cloud sync and other online features are still provided by Streamlabs services.
+licensed under the GPL-3.0. It is not affiliated with or endorsed by Streamlabs. Accounts, guest
+links, alerts and multistreaming are provided by VortexDQ.
 
 Simple, powerful, and efficient live streaming software built on Electron and OBS.
 
@@ -82,6 +82,12 @@ this would only run in production.
 `SLOBS_REPORT_TO_SENTRY`: Report errors to sentry in the dev environment
 
 `SLOBS_PRODUCTION_DEBUG`: Forces dev tools to open when the app starts
+
+These are read when the app is compiled. Without them the Connect buttons are switched off:
+
+`VORTEXDQ_TWITCH_CLIENT_ID`: Twitch app of client type "Public", with redirect URL `http://localhost:17593/`
+
+`VORTEXDQ_GOOGLE_CLIENT_ID`, `VORTEXDQ_GOOGLE_CLIENT_SECRET`: Google OAuth client of type "Desktop app", with the YouTube Data API enabled
 
 ## Development
 
@@ -177,6 +183,13 @@ There are some environment variables that can be passed to skip these steps:
 `SLOBS_NO_SIGN` Do not attempt to codesign the app package
 
 `SLOBS_NO_NOTARIZE` Do not attempt to notarize the macOS package
+
+### Releasing
+
+`.github/workflows/windows-installer.yml` builds the Windows installer, installs it over the old
+VortexDQ Studio 1.0 and checks that it starts. Raise `version` in `package.json` for every release.
+Publish the installer from a successful run with `publish.sh` on the server. Installed copies
+(including the old 1.0 app) read the `latest.json` it writes, see `app/util/app-updater.js`.
 
 ## ❤ OBS Developers
 

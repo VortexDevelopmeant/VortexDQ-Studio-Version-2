@@ -272,7 +272,7 @@ function InstallProgress({
 function InstallError({ onRetry }: { onRetry: () => void }) {
   function openSupport(e: React.MouseEvent) {
     e.preventDefault();
-    remote.shell.openExternal('https://support.streamlabs.com');
+    remote.shell.openExternal('https://vortexdq.com/support');
   }
 
   return (
@@ -280,7 +280,7 @@ function InstallError({ onRetry }: { onRetry: () => void }) {
       <span className={styles.errorTitle}>{$t('Installation interrupted')}</span>
       <span className={styles.errorText}>
         {$t("It seems the installation didn't finish.")} {$t("Let's figure this out together and")}{' '}
-        <a href="https://support.streamlabs.com" onClick={openSupport}>
+        <a href="https://vortexdq.com/support" onClick={openSupport}>
           {$t('contact support')}
         </a>
       </span>

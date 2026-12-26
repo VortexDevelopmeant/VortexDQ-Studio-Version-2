@@ -175,7 +175,7 @@ class PlatformAppsViews extends ViewHandler<IPlatformAppServiceState> {
   }
 
   isAppHighlyPrivileged(appId: string) {
-    // WARNING: Only internal Streamlabs apps should have these permissions
+    // WARNING: Only internal VortexDQ apps should have these permissions
     return [
       'b472396e49', // Avatar - Beta / Ava
       '04f85c93be', // Avatar - Cale Dev
@@ -224,7 +224,7 @@ export class PlatformAppsService extends StatefulService<IPlatformAppServiceStat
 
   init() {
     console.log('PlatformAppsService initialized');
-    this.userService.userLogin.subscribe(async () => {
+    this.userService.cloudLogin.subscribe(async () => {
       this.unloadAllApps();
       this.loadProductionApps();
       this.SET_APP_STORE_VISIBILITY(await this.fetchAppStoreVisibility());

@@ -73,7 +73,7 @@ export class AuthModule {
     }
 
     try {
-      const host = this.hostsService.streamlabs;
+      const host = this.hostsService.api;
       const url = `https://${host}/api/v5/slobs/auth/data?code_verifier=${codeVerifier}&code=${code}`;
 
       const resp = await jfetch<IPkceAuthResponse>(url);
@@ -138,12 +138,12 @@ export class AuthModule {
             ['connected_with_another_account', 'unknown'].includes(query['reason'])
           ) {
             response.writeHead(302, {
-              Location: `https://${this.hostsService.streamlabs}/dashboard#/settings/account-settings/platforms`,
+              Location: `https://${this.hostsService.api}/dashboard#/settings/account-settings/platforms`,
             });
             response.end();
           } else {
             response.writeHead(302, {
-              Location: `https://${this.hostsService.streamlabs}/streamlabs-obs/login-success`,
+              Location: `https://${this.hostsService.api}/streamlabs-obs/login-success`,
             });
             response.end();
           }

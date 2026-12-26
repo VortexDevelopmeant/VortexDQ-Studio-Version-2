@@ -113,7 +113,7 @@ export abstract class WidgetSettingsService<TWidgetData extends IWidgetData>
         this.state.staticConfig
           ? Promise.resolve(this.state.staticConfig)
           : this.request({
-              url: `https://${this.hostsService.streamlabs}/api/v5/widgets/static/config/${widgetType}`,
+              url: `https://${this.hostsService.api}/api/v5/widgets/static/config/${widgetType}`,
               method: 'GET',
             }),
       ]);
@@ -208,7 +208,7 @@ export abstract class WidgetSettingsService<TWidgetData extends IWidgetData>
   }
 
   protected getHost(): string {
-    return this.hostsService.streamlabs;
+    return this.hostsService.api;
   }
 
   protected getWidgetToken(): string {

@@ -130,9 +130,10 @@ class MultichatController {
     if (!this.userService.state.auth || !this.enabledPlatforms.length) return [];
 
     const hasMultistreamChat =
-      (this.restreamService.views.canEnableRestream &&
+      this.userService.hasCloud &&
+      ((this.restreamService.views.canEnableRestream &&
         this.streamingService.views.hasMultipleTargetsEnabled) ||
-      this.hasDifferentDualOutputPlatforms;
+        this.hasDifferentDualOutputPlatforms);
 
     // Mirror streaming-view's chatUrl resolution so the label matches the chat that actually mounts.
     const authPrimary = this.userService.state.auth.primaryPlatform;

@@ -25,7 +25,7 @@ export interface IEnv {
   SLD_GUEST_CAM_HASH: string;
   CI: boolean;
   HIGHLIGHTER_ENV: 'production' | 'staging';
-  // Dev only: absolute path to a locally built Streamlabs Replay installer. When set, the Replay
+  // Dev only: absolute path to a locally built VortexDQ Replay installer. When set, the Replay
   // install flow runs that exe instead of downloading one from the CDN.
   HIGHLIGHTER_LOCAL_SETUP_PATH?: string;
   AVATAR_ENV?: 'production' | 'staging' | 'local';
@@ -343,6 +343,6 @@ export function $i(mediaPath: string) {
 
     return localMediaPath;
   } catch (e: unknown) {
-    return `https://slobs-cdn.streamlabs.com/media/${mediaPath}`;
+    return `https://vortexdq.com/studio/assets/media/${mediaPath}`;
   }
 }

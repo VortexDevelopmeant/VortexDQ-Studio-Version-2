@@ -321,10 +321,10 @@ export const SourceDisplayData = (): { [key: string]: ISourceDisplayData } => ({
     group: 'media',
   },
   mediasoupconnector: {
-    name: $t('Collab Cam'),
+    name: $t('Guests'),
     shortDesc: $t('Stream with guests'),
     description: $t(
-      'Invite guests to join your stream from a web browser or their VortexDQ Studio. Stream games or IRL broadcasts together, use as additional camera angles and more.',
+      'Bring guests into your show with a link. They join from their browser, and you decide who gets in and when they are on stream.',
     ),
     demoFilename: 'source-collab-cam.png',
     icon: 'icon-team-2',
@@ -346,7 +346,7 @@ export const SourceDisplayData = (): { [key: string]: ISourceDisplayData } => ({
     demoFilename: 'source-spout2-thumbnail.gif',
     supportList: ['VSeeFace', 'VTube Studio'],
     icon: 'icon-face-masks-3',
-    link: 'https://streamlabs.com/content-hub/post/vtuber-support-on-streamlabs-desktop',
+    link: 'https://vortexdq.com/products/studio/',
     linkText: $t('Learn how to set it up'),
     group: 'capture',
   },

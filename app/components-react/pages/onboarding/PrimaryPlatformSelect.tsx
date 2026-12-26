@@ -164,7 +164,7 @@ export function PrimaryPlatformSelect() {
           </h1>
           <p style={{ marginBottom: 30, maxWidth: 400, textAlign: 'center' }}>
             {$t(
-              'Your Streamlabs account has multiple connected content platforms. Please select the primary platform you will be streaming to using VortexDQ Studio.',
+              'Your VortexDQ account has multiple connected content platforms. Please select the primary platform you will be streaming to using VortexDQ Studio.',
             )}
           </p>
           <Form layout="inline" style={{ width: 300 }}>
@@ -194,7 +194,7 @@ export function PrimaryPlatformSelect() {
         <h1 className={commonStyles.titleContainer}>{$t('Connect a Content Platform')}</h1>
         <p style={{ marginBottom: 80 }}>
           {$t(
-            'VortexDQ Studio requires you to connect a content platform to your Streamlabs account',
+            'VortexDQ Studio requires you to connect a content platform to your VortexDQ account',
           )}
         </p>
         <div className={styles.signupButtons}>

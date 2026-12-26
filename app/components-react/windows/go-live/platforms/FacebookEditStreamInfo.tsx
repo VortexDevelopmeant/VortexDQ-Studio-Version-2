@@ -149,7 +149,7 @@ class FacebookEditStreamInfoModule {
       {
         value: 'page' as TDestinationType,
         label: $t('Share to a Page You Manage'),
-        image: 'https://slobs-cdn.streamlabs.com/media/fb-page.png',
+        image: 'https://vortexdq.com/studio/assets/media/fb-page.png',
       },
     ];
     return options;
@@ -160,17 +160,17 @@ class FacebookEditStreamInfoModule {
       {
         value: 'EVERYONE',
         label: $t('Public'),
-        image: 'https://slobs-cdn.streamlabs.com/media/fb_privacy_public.png',
+        image: 'https://vortexdq.com/studio/assets/media/fb_privacy_public.png',
       },
       {
         value: 'ALL_FRIENDS',
         label: $t('Friends'),
-        image: 'https://slobs-cdn.streamlabs.com/media/fb_privacy_friends.png',
+        image: 'https://vortexdq.com/studio/assets/media/fb_privacy_friends.png',
       },
       {
         value: 'SELF',
         label: $t('Only Me'),
-        image: 'https://slobs-cdn.streamlabs.com/media/fb_privacy_noone.png',
+        image: 'https://vortexdq.com/studio/assets/media/fb_privacy_noone.png',
       },
     ];
 
@@ -335,7 +335,7 @@ function RequiredFields() {
                 defaultActiveFirstOption
                 extra={
                   <p>
-                    {$t('Make sure the Streamlabs app is added to your Group.')}
+                    {$t('Make sure the VortexDQ app is added to your Group.')}
                     <a onClick={verifyGroup}> {$t('Click here to verify.')}</a>
                   </p>
                 }

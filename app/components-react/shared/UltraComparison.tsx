@@ -23,7 +23,7 @@ export function UltraComparison(p: IUltraComparisonProps) {
   const featureData = p.featureData || {
     standard: [
       { icon: 'icon-broadcast', text: $t('Go live to one platform') },
-      { icon: 'icon-balance', text: $t('Tipping (no Streamlabs fee)') },
+      { icon: 'icon-balance', text: $t('Tipping (no VortexDQ fee)') },
       { icon: 'icon-widgets', text: $t('Alerts & other Widgets') },
       { icon: 'icon-record', text: $t('Recording') },
       { icon: 'icon-smart-record', text: $t('Selective Recording') },

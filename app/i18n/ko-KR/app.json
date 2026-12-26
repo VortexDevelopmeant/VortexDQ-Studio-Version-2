@@ -5,11 +5,11 @@
   "VortexDQ Studio needs additional permissions. Grant permissions in the pop-up dialogs to continue.": "VortexDQ Studio에 추가 권한이 필요합니다. 계속하려면 팝업 창에서 권한을 부여하세요.",
   "Microphone": "마이크",
   "Webcam": "웹캠",
-  "You've merged a Streamlabs ID to your account, please log back in to ensure you have the right credentials.": "Streamlabs ID를 계정에 병합했습니다. 올바른 인증 정보를 보유하려면 다시 로그인하세요.",
+  "You've merged a VortexDQ account to your account, please log back in to ensure you have the right credentials.": "VortexDQ account를 계정에 병합했습니다. 올바른 인증 정보를 보유하려면 다시 로그인하세요.",
   "Enable Live Streaming?": "라이브 스트리밍을 활성화할까요?",
   "VortexDQ Studio is currently in recording mode, which hides live streaming features. Would you like to enable live streaming features? You can disable them again in General settings.": "VortexDQ Studio가 현재 녹화 모드이기 때문에 라이브 스트리밍 기능이 감춰졌습니다. 라이브 스트리밍 기능을 활성화할까요? 일반 설정에서 다시 비활성화할 수 있습니다.",
   "Enable Streaming": "스트리밍 활성화",
-  "This account is already linked to another Streamlabs Account. Please use a different account.": "이 계정은 이미 다른 Streamlabs 계정에 연결되어 있습니다. 다른 계정을 사용하십시오.",
+  "This account is already linked to another VortexDQ account. Please use a different account.": "이 계정은 이미 다른 VortexDQ 계정에 연결되어 있습니다. 다른 계정을 사용하십시오.",
   "Successfully unlinked account": "성공적으로 계정을 연결 해제했습니다",
   "Successfully merged account": "성공적으로 계정을 병합했습니다",
   "Account merge error": "계정 병합 오류",
@@ -22,6 +22,6 @@
   "Authentication Error": "인증 오류",
   "Diagnostic Report Uploaded Successfully": "진단 보고서 업로드 완료",
   "Copy Report ID": "보고서 ID 복사",
-  "The diagnostic report was securely uploaded, and the Report ID below has been copied to your clipboard. Please provide the Report ID to the Streamlabs Streamer Success Team.": "진단 보고서가 안전하게 업로드되었으며 아래 보고서 ID가 클립보드에 복사되었습니다. Streamlabs 스트리머 성공팀에 보고서 ID를 알려주세요.",
+  "The diagnostic report was securely uploaded, and the Report ID below has been copied to your clipboard. Please provide the Report ID to the VortexDQ support team.": "진단 보고서가 안전하게 업로드되었으며 아래 보고서 ID가 클립보드에 복사되었습니다. VortexDQ 스트리머 성공팀에 보고서 ID를 알려주세요.",
   "Unknown %{platform} error": "Unknown %{platform} error"
 }

@@ -263,13 +263,13 @@ export class FacebookService
   apiBase = 'https://graph.facebook.com/v22.0';
 
   get authUrl() {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const query = `_=${Date.now()}&skip_splash=true&external=electron&facebook&force_verify&origin=slobs`;
     return `https://${host}/slobs/login?${query}`;
   }
 
   get mergeUrl() {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const token = this.userService.apiToken;
     return `https://${host}/slobs/merge/${token}/facebook_account`;
   }
@@ -867,7 +867,7 @@ export class FacebookService
         this.state.settings.pageId,
       );
       if (!token) return '';
-      return `https://streamlabs.com/embed/chat?oauth_token=${this.userService.apiToken}&fbVideoId=${this.state.settings.liveVideoId}&fbToken=${token}`;
+      return `https://vortexdq.com/embed/chat?oauth_token=${this.userService.apiToken}&fbVideoId=${this.state.settings.liveVideoId}&fbToken=${token}`;
     }
   }
 
@@ -921,10 +921,10 @@ export class FacebookService
   }
 
   /**
-   * Change the active facebook page on the Streamlabs.com
+   * Change the active facebook page on the VortexDQ.com
    */
   private postPage(pageId: string) {
-    const host = this.hostsService.streamlabs;
+    const host = this.hostsService.api;
     const url = `https://${host}/api/v5/slobs/user/facebook/pages`;
     const headers = authorizedHeaders(this.userService.apiToken!);
     headers.append('Content-Type', 'application/json');

@@ -36,7 +36,7 @@ export default function ManageSceneCollections() {
 
   const { collections, isLoggedIn, isPrime } = useVuex(() => ({
     collections: SceneCollectionsService.collections,
-    isLoggedIn: UserService.views.isLoggedIn,
+    isLoggedIn: UserService.hasCloud,
     isPrime: UserService.views.isPrime,
   }));
 
@@ -84,9 +84,7 @@ export default function ManageSceneCollections() {
     if (isLoggedIn) {
       MagicLinkService.linkToPrime('slobs-scene-collections');
     } else {
-      remote.shell.openExternal(
-        'https://streamlabs.com/ultra?checkout=1&refl=slobs-scene-collections',
-      );
+      remote.shell.openExternal('https://vortexdq.com/premium');
     }
   }
 
@@ -118,20 +116,14 @@ export default function ManageSceneCollections() {
               <strong>{$t('Start Fresh')}</strong>
               <p>{$t('Start fresh and build from scratch')}</p>
             </button>
-            <button
-              disabled={!isLoggedIn}
-              onClick={goToThemes}
-              className={cx('button', styles.button)}
-            >
-              <i className="fa fa-solid fa-brush" />
-              <strong>{$t('Overlays')}</strong>
-              <p>
-                {isLoggedIn
-                  ? $t('Choose a template from our overlay library')
-                  : $t('Log in to choose a template from our overlay library')}
-              </p>
-            </button>
-            {!isPrime && (
+            {isLoggedIn && (
+              <button onClick={goToThemes} className={cx('button', styles.button)}>
+                <i className="fa fa-solid fa-brush" />
+                <strong>{$t('Overlays')}</strong>
+                <p>{$t('Choose a template from our overlay library')}</p>
+              </button>
+            )}
+            {isLoggedIn && !isPrime && (
               <div onClick={upgradeToPrime} className={cx('button', styles.button, styles.lg)}>
                 <div className={styles.ultra}>
                   <strong>{$t('Ultra')}</strong>

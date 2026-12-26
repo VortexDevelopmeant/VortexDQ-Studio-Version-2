@@ -8,6 +8,7 @@ import BrowserView from 'components-react/shared/BrowserView';
 import styles from './RecentEvents.m.less';
 import { useVuex } from 'components-react/hooks';
 import Utils from 'services/utils';
+import RecentEvents from './RecentEvents';
 
 const mins = { x: 360, y: 150 };
 
@@ -57,6 +58,8 @@ export function LegacyEvents(p: { onPopout: () => void }) {
   const { renderElement } = useBaseElement(<Element />, mins, containerRef);
 
   function Element() {
+    if (UserService.isLoggedIn && !UserService.hasCloud) return <RecentEvents />;
+
     if (!UserService.isLoggedIn) {
       return (
         <div className={styles.eventContainer}>
