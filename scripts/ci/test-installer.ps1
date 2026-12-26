@@ -58,7 +58,10 @@ Write-Host "New app installed: $((Get-Item $newApp).VersionInfo.FileVersion)"
 
 try {
   # --skip-update: the live feed may already offer a newer version than the one being tested.
-  $app = Start-Process -FilePath $newApp -ArgumentList '--skip-update' -PassThru
+  $started = Get-Date
+  $env:ELECTRON_ENABLE_LOGGING = '1'
+  $app = Start-Process -FilePath $newApp -ArgumentList '--skip-update' -PassThru `
+    -RedirectStandardOutput "$OutputDirectory\stdout.txt" -RedirectStandardError "$OutputDirectory\stderr.txt"
   $null = $app.Handle
   Wait-Log 'App init finished' 180
   Write-Host 'New app started'
@@ -79,9 +82,20 @@ try {
   Write-Host "Main window: '$title'"
   if (-not $title) { throw 'The main window is not visible' }
   Write-Host 'PASSED'
+} catch {
+  # Shown on the run's page, where it can be read without signing in.
+  Write-Host "::error::$($_.Exception.Message)"
+  throw
 } finally {
   Save-Screenshot 'screen'
   Copy-Item "$data\app.log" $OutputDirectory -ErrorAction Ignore
   Copy-Item "$data\node-obs\logs" $OutputDirectory -Recurse -ErrorAction Ignore
+  Copy-Item "$data\crash-handler.log" $OutputDirectory -ErrorAction Ignore
+  Get-WinEvent -FilterHashtable @{ LogName = 'Application', 'System'; StartTime = $started } -ErrorAction Ignore |
+    Where-Object { $_.LevelDisplayName -in 'Error', 'Warning' -or $_.ProviderName -match 'Error|SideBySide' } |
+    Format-List TimeCreated, ProviderName, Message | Out-File "$OutputDirectory\windows-events.txt"
+  Get-ChildItem $data -Recurse -File -ErrorAction Ignore |
+    Select-Object -ExpandProperty FullName | Out-File "$OutputDirectory\data-files.txt"
+  Get-Process | Sort-Object Name | Format-Table Id, Name, MainWindowTitle | Out-File "$OutputDirectory\processes.txt"
   if ($app -and -not $app.HasExited) { taskkill /PID $app.Id /T /F | Out-Null }
 }
