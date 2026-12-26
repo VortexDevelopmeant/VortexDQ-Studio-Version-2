@@ -459,17 +459,39 @@ async function afterAppInit() {
   });
 
   if (process.argv.includes('--skip-update')) return;
-  await offerUpdate({
-    dialog,
-    shell,
-    fetch: require('node-fetch'),
-    currentVersion: pjson.version,
-    directory: path.join(app.getPath('temp'), 'vortexdq-studio-update'),
-    window: mainWindow,
-    quit: () => mainWindow.close(),
-    log: console.log,
-  });
+  await lookForUpdate();
 }
+
+let lookingForUpdate = false;
+
+/**
+ * @param askIn the window the user asked from, when it was not the app itself that looked
+ * @returns 'none', 'offered', 'failed', or 'busy' when an update is already being handled
+ */
+async function lookForUpdate(askIn) {
+  if (lookingForUpdate) return 'busy';
+  lookingForUpdate = true;
+  try {
+    return await offerUpdate({
+      askIn,
+      dialog,
+      shell,
+      fetch: require('node-fetch'),
+      currentVersion: pjson.version,
+      directory: path.join(app.getPath('temp'), 'vortexdq-studio-update'),
+      window: mainWindow,
+      quit: () => mainWindow.close(),
+      log: console.log,
+    });
+  } finally {
+    lookingForUpdate = false;
+  }
+}
+
+ipcMain.handle('check-for-update', event => {
+  if (process.platform !== 'win32' || !app.isPackaged) return 'none';
+  return lookForUpdate(BrowserWindow.fromWebContents(event.sender) || undefined);
+});
 
 async function startApp() {
   if (!(await verifyVCRuntime())) {

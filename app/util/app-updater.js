@@ -123,14 +123,19 @@ async function downloadUpdate({ fetch, update, directory, onProgress }) {
  * Asks, downloads, asks again, then hands over to the installer. The second question is there
  * because the installer closes the app, and somebody may have gone live during the download.
  * Problems are logged and never stop the app.
+ * @param options.askIn the window that asks the first question, if that is not the main window
+ * @returns {Promise<'none' | 'offered' | 'failed'>} 'failed' when the check itself did not work
  */
-async function offerUpdate({ fetch, currentVersion, directory, dialog, shell, window, quit, log }) {
+async function offerUpdate(options) {
+  const { fetch, currentVersion, directory, dialog, shell, window, quit, log } = options;
   let wanted = false;
+  let found = false;
   try {
     const update = await checkForUpdate({ fetch, currentVersion });
-    if (!update || window.isDestroyed()) return;
+    if (!update || window.isDestroyed()) return 'none';
+    found = true;
 
-    const offer = await dialog.showMessageBox(window, {
+    const offer = await dialog.showMessageBox(options.askIn || window, {
       type: 'info',
       title: 'VortexDQ Studio',
       message: `VortexDQ Studio ${update.version} is available`,
@@ -139,7 +144,7 @@ async function offerUpdate({ fetch, currentVersion, directory, dialog, shell, wi
       defaultId: 0,
       cancelId: 1,
     });
-    if (offer.response !== 0) return;
+    if (offer.response !== 0) return 'offered';
     wanted = true;
 
     const installer = await downloadUpdate({
@@ -150,7 +155,7 @@ async function offerUpdate({ fetch, currentVersion, directory, dialog, shell, wi
         if (!window.isDestroyed()) window.setProgressBar(done);
       },
     });
-    if (window.isDestroyed()) return;
+    if (window.isDestroyed()) return 'offered';
     window.setProgressBar(-1);
 
     const ready = await dialog.showMessageBox(window, {
@@ -162,7 +167,7 @@ async function offerUpdate({ fetch, currentVersion, directory, dialog, shell, wi
       defaultId: 1,
       cancelId: 1,
     });
-    if (ready.response !== 0) return;
+    if (ready.response !== 0) return 'offered';
 
     // openPath goes through the Windows shell, which asks for administrator rights.
     const problem = await shell.openPath(installer);
@@ -179,6 +184,7 @@ async function offerUpdate({ fetch, currentVersion, directory, dialog, shell, wi
       );
     }
   }
+  return found ? 'offered' : 'failed';
 }
 
 /** Finds the uninstaller in what `reg query` printed. */

@@ -27,6 +27,9 @@ import { VORTEXDQ_SITE } from 'util/vortexdq-api';
 import ConnectButton from 'components-react/shared/ConnectButton';
 import { Observable } from 'rxjs';
 
+/** The accounts that can be linked while no other account is */
+const FIRST_PLATFORMS: TPlatform[] = ['youtube', 'twitch'];
+
 function censorWord(str: string) {
   if (str.length < 3) return str;
   return str[0] + '*'.repeat(str.length - 2) + str.slice(-1);
@@ -296,6 +299,22 @@ export function StreamSettings() {
           <>
             <h2>{$t('VortexDQ account')}</h2>
             <AccountBlock />
+          </>
+        )}
+
+        {/* Nothing is linked yet: this is where the first account is connected */}
+        {!isLoggedIn && (
+          <>
+            <h2>{$t('Stream Destinations')}</h2>
+            <p>
+              {$t(
+                'Connect Twitch or YouTube to stream to several platforms at once. After that you can add Kick, TikTok and others here. Connecting clears the stream key below.',
+              )}
+            </p>
+            {FIRST_PLATFORMS.map(platform => (
+              <Platform key={platform} platform={platform} />
+            ))}
+            {canEditSettings && <h2>{$t('Or stream to one platform with a stream key')}</h2>}
           </>
         )}
 

@@ -96,5 +96,14 @@
   "Stop your stream first to change where it goes.": "Stop your stream first to change where it goes.",
   "Select a different display for %{platform} to toggle on another destination.": "Select a different display for %{platform} to toggle on another destination.",
   "Assign at least one destination to Horizontal and one to Vertical to go live.": "Assign at least one destination to Horizontal and one to Vertical to go live.",
-  "You can multistream to Kick, Facebook, Instagram, TikTok, X, Trovo, DLive and Rumble with the server address and stream key they give you.": "You can multistream to Kick, Facebook, Instagram, TikTok, X, Trovo, DLive and Rumble with the server address and stream key they give you."
+  "You can multistream to Kick, Facebook, Instagram, TikTok, X, Trovo, DLive and Rumble with the server address and stream key they give you.": "You can multistream to Kick, Facebook, Instagram, TikTok, X, Trovo, DLive and Rumble with the server address and stream key they give you.",
+  "Updates": "Updates",
+  "Installed version: %{version}": "Installed version: %{version}",
+  "Checking...": "Checking...",
+  "Check for updates": "Check for updates",
+  "You have the newest version of VortexDQ Studio.": "You have the newest version of VortexDQ Studio.",
+  "An update is already being downloaded or waiting for your answer.": "An update is already being downloaded or waiting for your answer.",
+  "Could not check for updates. Check your internet connection and try again.": "Could not check for updates. Check your internet connection and try again.",
+  "Connect Twitch or YouTube to stream to several platforms at once. After that you can add Kick, TikTok and others here. Connecting clears the stream key below.": "Connect Twitch or YouTube to stream to several platforms at once. After that you can add Kick, TikTok and others here. Connecting clears the stream key below.",
+  "Or stream to one platform with a stream key": "Or stream to one platform with a stream key"
 }
