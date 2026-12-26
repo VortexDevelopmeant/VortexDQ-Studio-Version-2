@@ -6,6 +6,8 @@ import { CheckboxInput, ListInput } from '../../shared/inputs';
 import { Services } from '../../service-provider';
 import fs from 'fs';
 import path from 'path';
+import { ipcRenderer } from 'electron';
+import Utils from 'services/utils';
 import { getDefined } from '../../../util/properties-type-guards';
 import { useVuex } from 'components-react/hooks';
 import Tooltip from 'components-react/shared/Tooltip';
@@ -14,10 +16,51 @@ import { useRealmObject } from 'components-react/hooks/realm';
 export function GeneralSettings() {
   return (
     <div>
+      <UpdateSettings />
       <LanguageSettings />
       <ExtraSettings />
       <ObsGenericSettingsForm page="General" />
     </div>
+  );
+}
+
+function UpdateSettings() {
+  const [checking, setChecking] = useState(false);
+
+  async function check() {
+    setChecking(true);
+    try {
+      const result: string = await ipcRenderer.invoke('check-for-update');
+      if (result === 'none') {
+        alertAsync($t('You have the newest version of VortexDQ Studio.'));
+      } else if (result === 'busy') {
+        alertAsync($t('An update is already being downloaded or waiting for your answer.'));
+      } else if (result === 'failed') {
+        alertAsync(
+          $t('Could not check for updates. Check your internet connection and try again.'),
+        );
+      }
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  return (
+    <ObsSettingsSection title={$t('Updates')}>
+      <p>{$t('Installed version: %{version}', { version: Utils.env.SLOBS_VERSION })}</p>
+      <div className="actions">
+        <div className="input-container">
+          <button
+            className="button button--default"
+            disabled={checking}
+            onClick={check}
+            data-name="check-for-updates"
+          >
+            {checking ? $t('Checking...') : $t('Check for updates')}
+          </button>
+        </div>
+      </div>
+    </ObsSettingsSection>
   );
 }
 

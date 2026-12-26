@@ -111,6 +111,36 @@ test('installs only after both questions are answered with yes', async t => {
   t.deepEqual(await run([0, 0], crypto.randomBytes(installer.length)), ['error']);
 });
 
+test('says what came of looking for an update', async t => {
+  const asked: string[] = [];
+  const look = (answer: () => object) =>
+    offerUpdate({
+      currentVersion: '1.22.6',
+      directory: tempDir(),
+      fetch: async () => answer(),
+      dialog: {
+        showMessageBox: async (parent: { name: string }) => {
+          asked.push(parent.name);
+          return { response: 1 };
+        },
+        showErrorBox: () => t.fail(),
+      },
+      shell: {},
+      askIn: { name: 'settings' },
+      window: { name: 'main', isDestroyed: () => false, setProgressBar: () => {} },
+      quit: () => t.fail(),
+      log: () => {},
+    } as any);
+
+  t.is(await look(() => ({ ok: true, json: async () => feed })), 'offered');
+  t.deepEqual(asked, ['settings']);
+  t.is(
+    await look(() => ({ ok: true, json: async () => ({ ...feed, version: '1.22.6' }) })),
+    'none',
+  );
+  t.is(await look(() => ({ ok: false, status: 500 })), 'failed');
+});
+
 test('removes the old VortexDQ Studio only when it is installed', async t => {
   const uninstaller =
     'C:\\Users\\Some One\\AppData\\Local\\Programs\\VortexDQ Studio\\unins000.exe';
