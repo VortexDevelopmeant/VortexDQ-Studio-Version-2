@@ -11,9 +11,11 @@ name: 'Rerun Frontend Tests for Stack Parent'
 # PR code: it only reads event metadata (passed through `env`, never interpolated into the
 # script) and calls the GitHub API. Keep it that way.
 
+#
+# Switched off here: tests.yml only runs by hand in this project, so there is nothing to rerun.
+# To use it again, restore `pull_request_target` with `types: [closed, edited]`.
 on:
-  pull_request_target:
-    types: [closed, edited]
+  workflow_dispatch:
 
 permissions:
   actions: write

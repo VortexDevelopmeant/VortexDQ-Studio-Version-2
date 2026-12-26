@@ -38,7 +38,9 @@ function Save-Screenshot([string] $name) {
 function Wait-Log([string] $text, [int] $seconds) {
   $deadline = (Get-Date).AddSeconds($seconds)
   while ((Get-Date) -lt $deadline) {
-    if (Select-String -Path "$data\app.log" -SimpleMatch $text -Quiet -ErrorAction Ignore) { return }
+    # The app needs a moment to create its log, and Select-String fails on a missing file.
+    if ((Test-Path "$data\app.log") -and
+      (Select-String -Path "$data\app.log" -SimpleMatch $text -Quiet)) { return }
     if ($app.HasExited) { throw "The app closed (code $($app.ExitCode)) before logging: $text" }
     Start-Sleep -Seconds 2
   }
@@ -58,7 +60,10 @@ Write-Host "New app installed: $((Get-Item $newApp).VersionInfo.FileVersion)"
 
 try {
   # --skip-update: the live feed may already offer a newer version than the one being tested.
-  $app = Start-Process -FilePath $newApp -ArgumentList '--skip-update' -PassThru
+  $started = Get-Date
+  $env:ELECTRON_ENABLE_LOGGING = '1'
+  $app = Start-Process -FilePath $newApp -ArgumentList '--skip-update' -PassThru `
+    -RedirectStandardOutput "$OutputDirectory\stdout.txt" -RedirectStandardError "$OutputDirectory\stderr.txt"
   $null = $app.Handle
   Wait-Log 'App init finished' 180
   Write-Host 'New app started'
@@ -72,6 +77,12 @@ try {
   if (-not (Get-Process -Name obs64 -ErrorAction Ignore)) { throw 'The video engine is not running' }
   if (-not (Test-Path $newApp)) { throw 'Removing the old app also removed the new one' }
 
+  if (-not (Test-Path "$env:ProgramFiles\VortexDQ Studio\shared-resources\game_capture_list.json")) {
+    throw 'The game capture list is missing'
+  }
+  $problems = @(Select-String -Path "$data\app.log" -SimpleMatch '[error]')
+  if ($problems) { throw "The app logged an error: $($problems[0].Line)" }
+
   $shortcut = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\VortexDQ Studio.lnk"
   if (-not (Test-Path $shortcut)) { throw 'The Start menu shortcut is missing' }
 
@@ -79,9 +90,20 @@ try {
   Write-Host "Main window: '$title'"
   if (-not $title) { throw 'The main window is not visible' }
   Write-Host 'PASSED'
+} catch {
+  # Shown on the run's page, where it can be read without signing in.
+  Write-Host "::error::$($_.Exception.Message)"
+  throw
 } finally {
   Save-Screenshot 'screen'
   Copy-Item "$data\app.log" $OutputDirectory -ErrorAction Ignore
   Copy-Item "$data\node-obs\logs" $OutputDirectory -Recurse -ErrorAction Ignore
+  Copy-Item "$data\crash-handler.log" $OutputDirectory -ErrorAction Ignore
+  Get-WinEvent -FilterHashtable @{ LogName = 'Application', 'System'; StartTime = $started } -ErrorAction Ignore |
+    Where-Object { $_.LevelDisplayName -in 'Error', 'Warning' -or $_.ProviderName -match 'Error|SideBySide' } |
+    Format-List TimeCreated, ProviderName, Message | Out-File "$OutputDirectory\windows-events.txt"
+  Get-ChildItem $data -Recurse -File -ErrorAction Ignore |
+    Select-Object -ExpandProperty FullName | Out-File "$OutputDirectory\data-files.txt"
+  Get-Process | Sort-Object Name | Format-Table Id, Name, MainWindowTitle | Out-File "$OutputDirectory\processes.txt"
   if ($app -and -not $app.HasExited) { taskkill /PID $app.Id /T /F | Out-Null }
 }
