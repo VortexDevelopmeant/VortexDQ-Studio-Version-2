@@ -1,4 +1,4 @@
-# Builds the VortexDQ Studio installer for Windows, installs it over the old VortexDQ Studio 1.0
+# Builds the VortexDQ Studio installer for Windows, installs it over earlier versions
 # and checks that it starts. Only publish an installer from a run where every job passed.
 name: Windows installer
 
@@ -39,6 +39,18 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 120
     steps:
+      - name: Check the Twitch and Google client IDs
+        shell: pwsh
+        env:
+          TWITCH_ID: ${{ secrets.VORTEXDQ_TWITCH_CLIENT_ID }}
+          GOOGLE_ID: ${{ secrets.VORTEXDQ_GOOGLE_CLIENT_ID }}
+          GOOGLE_SECRET: ${{ secrets.VORTEXDQ_GOOGLE_CLIENT_SECRET }}
+        run: |
+          # Without them nobody can connect an account, which also hides multistreaming and Dual Output.
+          if ($env:TWITCH_ID -cnotmatch '^[a-z0-9]{30}$') { "::error::VORTEXDQ_TWITCH_CLIENT_ID is missing or not a Twitch client ID"; $bad = $true }
+          if ($env:GOOGLE_ID -cnotmatch '^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$') { "::error::VORTEXDQ_GOOGLE_CLIENT_ID is missing or not a Google client ID"; $bad = $true }
+          if ($env:GOOGLE_SECRET -cnotmatch '^[A-Za-z0-9_-]{20,}$') { "::error::VORTEXDQ_GOOGLE_CLIENT_SECRET is missing or not a Google client secret"; $bad = $true }
+          if ($bad) { exit 1 }
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -49,7 +61,6 @@ jobs:
       - name: Compile
         run: yarn compile:production
         env:
-          # Repository secrets. Empty is fine: the matching Connect button is then switched off.
           VORTEXDQ_TWITCH_CLIENT_ID: ${{ secrets.VORTEXDQ_TWITCH_CLIENT_ID }}
           VORTEXDQ_GOOGLE_CLIENT_ID: ${{ secrets.VORTEXDQ_GOOGLE_CLIENT_ID }}
           VORTEXDQ_GOOGLE_CLIENT_SECRET: ${{ secrets.VORTEXDQ_GOOGLE_CLIENT_SECRET }}
@@ -69,19 +80,24 @@ jobs:
     needs: build
     runs-on: windows-2022
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # The old app that this one replaces, and the first release of this one.
+        from: ['1.0.5.6', '1.22.6.0']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: VortexDQStudio-installer
           path: installer
-      - name: Update from the old app and start
+      - name: Update from ${{ matrix.from }} and start
         shell: pwsh
         run: |
           $installer = (Get-ChildItem installer\*.exe | Select-Object -First 1).FullName
-          .\scripts\ci\test-installer.ps1 -Installer $installer -OutputDirectory result
+          .\scripts\ci\test-installer.ps1 -From ${{ matrix.from }} -Installer $installer -OutputDirectory result
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: startup-test
+          name: startup-test-${{ matrix.from }}
           path: result
