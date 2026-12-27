@@ -97,6 +97,7 @@
   "Select a different display for %{platform} to toggle on another destination.": "Select a different display for %{platform} to toggle on another destination.",
   "Assign at least one destination to Horizontal and one to Vertical to go live.": "Assign at least one destination to Horizontal and one to Vertical to go live.",
   "You can multistream to Kick, Facebook, Instagram, TikTok, X, Trovo, DLive and Rumble with the server address and stream key they give you.": "You can multistream to Kick, Facebook, Instagram, TikTok, X, Trovo, DLive and Rumble with the server address and stream key they give you.",
+  "%{name} is live": "%{name} is live",
   "Updates": "Updates",
   "Installed version: %{version}": "Installed version: %{version}",
   "Checking...": "Checking...",

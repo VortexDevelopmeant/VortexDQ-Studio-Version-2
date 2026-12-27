@@ -37,6 +37,7 @@ import cloneDeep from 'lodash/cloneDeep';
 import { ICustomStreamDestination } from 'services/settings/streaming';
 import { ENotificationType } from 'services/notifications';
 import uuid from 'uuid';
+import { youtubeDescription, youtubeTitle } from './youtube/text';
 import { YoutubeAutoOptimizerProbeRecovery } from './youtube/auto-optimizer-probe-recovery';
 import {
   IYoutubeAutoOptimizerProbeAcquireOptions,
@@ -233,7 +234,6 @@ type TBroadcastLifecycleStatus =
   | 'testing';
 
 const VERTICAL_STREAM_TITLE_SUFFIX = ' (Portrait)';
-const makeVerticalTitle = (orig: string) => `${orig}${VERTICAL_STREAM_TITLE_SUFFIX}`;
 
 @InheritMutations()
 export class YoutubeService
@@ -788,7 +788,7 @@ export class YoutubeService
     }
 
     const ytSettings = getDefined(goLiveSettings.platforms.youtube);
-    const title = makeVerticalTitle(ytSettings.title);
+    const title = this.validTitle(ytSettings.title, VERTICAL_STREAM_TITLE_SUFFIX);
 
     const verticalBroadcast = await this.createBroadcast({ ...ytSettings, title });
     const verticalStream = await this.createLiveStream(verticalBroadcast.snippet.title);
@@ -1223,9 +1223,9 @@ export class YoutubeService
       : new Date();
     const data: IYoutubeLiveBroadcastPatch = {
       snippet: {
-        title: params.title,
+        title: this.validTitle(params.title),
         scheduledStartTime: scheduledStartTime.toISOString(),
-        description: params.description,
+        description: youtubeDescription(params.description),
       },
       contentDetails: {
         enableAutoStart: params.enableAutoStart,
@@ -1275,6 +1275,11 @@ export class YoutubeService
     return broadcast;
   }
 
+  private validTitle(title: string | undefined, suffix = '') {
+    const channel = this.userService.state.auth?.platforms.youtube?.username;
+    return youtubeTitle(title, channel ? $t('%{name} is live', { name: channel }) : '', suffix);
+  }
+
   /**
    * update the broadcast via API
    */
@@ -1285,14 +1290,16 @@ export class YoutubeService
     isVertical = false,
   ): Promise<IYoutubeLiveBroadcast> {
     let broadcast = await this.fetchBroadcast(id);
-    const title = params.title && isVertical ? makeVerticalTitle(params.title) : params.title;
+    const title = params.title?.trim()
+      ? this.validTitle(params.title, isVertical ? VERTICAL_STREAM_TITLE_SUFFIX : '')
+      : broadcast.snippet.title;
 
     const scheduledStartTime = params.scheduledStartTime
       ? new Date(params.scheduledStartTime)
       : new Date();
     const snippet: Partial<IYoutubeLiveBroadcast['snippet']> = {
       title,
-      description: params.description,
+      description: youtubeDescription(params.description),
       scheduledStartTime: scheduledStartTime.toISOString(),
     };
 
