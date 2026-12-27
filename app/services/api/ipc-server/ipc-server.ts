@@ -1,7 +1,13 @@
 import { Service } from 'services/core/service';
 import electron from 'electron';
 import { Subscription } from 'rxjs';
-import { IJsonRpcRequest, IJsonRpcResponse, IJsonRpcEvent } from 'services/api/jsonrpc';
+import {
+  E_JSON_RPC_ERROR,
+  IJsonRpcEvent,
+  IJsonRpcRequest,
+  IJsonRpcResponse,
+  JsonrpcService,
+} from 'services/api/jsonrpc';
 import { Inject } from 'services/core/injector';
 import { InternalApiService } from 'services/api/internal-api';
 
@@ -29,6 +35,14 @@ export class IpcServerService extends Service {
             request,
             response,
           });
+          // The window that asked is blocked until it gets an answer, so it must always get one
+          ipcRenderer.send(
+            'services-response',
+            JsonrpcService.createError(request, {
+              code: E_JSON_RPC_ERROR.INTERNAL_SERVER_ERROR,
+              message: 'The result could not be sent',
+            }),
+          );
         }
       }
     };
