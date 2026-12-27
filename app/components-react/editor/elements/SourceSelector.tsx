@@ -123,9 +123,9 @@ class SourceSelectorController {
       const isLocked = itemsForNode.every(i => i.locked);
       const isRecordingVisible = itemsForNode.every(i => i.recordingVisible);
       const isStreamVisible = itemsForNode.every(i => i.streamVisible);
-      const isGuestCamActive = itemsForNode.some(i => {
-        return !!this.guestCamService.getGuestBySourceId(i.sourceId);
-      });
+      const isGuestCamActive = itemsForNode.some(i =>
+        this.guestCamService.state.guests.some(guest => guest.sourceId === i.sourceId),
+      );
       const isDualOutputActive = this.isDualOutputActive;
       const isFolder = !isItem(node);
 

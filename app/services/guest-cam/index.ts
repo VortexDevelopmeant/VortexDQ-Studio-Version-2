@@ -293,10 +293,6 @@ export class GuestCamService extends Service {
     if (!this.assignVacantSource(guest)) this.createSource(guest);
   }
 
-  getGuestBySourceId(sourceId: string): IGuest | undefined {
-    return this.state.guests.find(guest => guest.sourceId === sourceId);
-  }
-
   /* ---------- host microphone ---------- */
 
   async setMicrophone(enabled: boolean, deviceId: string = this.state.micDeviceId) {
