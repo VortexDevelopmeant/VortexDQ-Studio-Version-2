@@ -111,6 +111,7 @@ import { EOBSOutputType, EOBSOutputSignal, IOBSOutputSignalInfo } from 'services
 import { SignalsService } from 'services/signals-manager';
 import { TSocketEvent } from 'services/websocket';
 import { HighlighterService } from 'services/highlighter';
+import { StreamFixerService } from 'services/stream-fixer';
 import {
   RESOLUTION_CHANGE_NOTIFICATION_CODE,
   createResolutionChangeNotification,
@@ -206,6 +207,7 @@ export class StreamingService
   @Inject() private signalsService: SignalsService;
   @Inject() private highlighterService: HighlighterService;
   @Inject() private incrementalRolloutService: IncrementalRolloutService;
+  @Inject() private streamFixerService: StreamFixerService;
 
   streamingStatusChange = new Subject<EStreamingState>();
   recordingStatusChange = new Subject<ERecordingState>();
@@ -2020,6 +2022,8 @@ export class StreamingService
       );
     }
 
+    this.streamFixerService.prepareStream();
+
     const releaseOutputStart = videoOutputCoordinator.beginOutputStart();
     try {
       return await this.finishStartStreamingWithReservation();
@@ -2918,7 +2922,8 @@ export class StreamingService
     const network = NetworkFactory.create();
 
     network.bindIP = obsAdvancedSettings.BindIP;
-    network.enableDynamicBitrate = obsAdvancedSettings.DynamicBitrate;
+    network.enableDynamicBitrate =
+      obsAdvancedSettings.DynamicBitrate || this.streamFixerService.state.enabled;
     network.enableOptimizations = obsAdvancedSettings.NewSocketLoopEnable;
     network.enableLowLatency = obsAdvancedSettings.LowLatencyEnable;
     this.contexts[contextName].streaming.network = network;

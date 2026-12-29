@@ -51,7 +51,8 @@ MAX_FAILURES = int(ENV("MULTISTREAM_MAX_FAILURES", "8"))
 ALLOWED_HOSTS = tuple(
     ENV(
         "MULTISTREAM_HOSTS",
-        "twitch.tv,contribute.live-video.net,rtmp.youtube.com,rtmps.youtube.com,"
+        "twitch.tv,contribute.live-video.net,global-contribute.live-video.net,stream.kick.com,"
+        "rtmp.youtube.com,rtmps.youtube.com,"
         "live-api-s.facebook.com,rtmp-api.facebook.com,edgetee-upload.instagram.com,"
         "live-upload.instagram.com,tiktokcdn.com,tiktokcdn-us.com,tiktokcdn-eu.com,"
         "pscp.tv,trovo.live,dlive.tv,rumble.com",

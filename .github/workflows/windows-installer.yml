@@ -28,12 +28,16 @@ jobs:
       - run: node .yarn/releases/yarn-3.1.1.cjs install --immutable --mode=skip-build
       - name: Lint
         run: node .yarn/releases/yarn-3.1.1.cjs eslint --quiet
-      - name: Test the updater and the YouTube texts
+      - name: Test the parts that work without OBS
+        shell: bash
         run: |
           node .yarn/releases/yarn-3.1.1.cjs tsc --target es2018 --module commonjs \
             --moduleResolution node --allowJs --skipLibCheck --types node \
-            --rootDir . --outDir test-dist test/regular/app-updater.ts test/regular/youtube-text.ts
-          node .yarn/releases/yarn-3.1.1.cjs ava -v test-dist/test/regular/app-updater.js test-dist/test/regular/youtube-text.js
+            --rootDir . --outDir test-dist test/regular/app-updater.ts test/regular/youtube-text.ts \
+            test/regular/youtube-events.ts test/regular/stream-fixer.ts \
+            test/regular/ai-agents.ts test/regular/auto-director.ts test/regular/live-cameras.ts \
+            test/regular/kick.ts
+          node .yarn/releases/yarn-3.1.1.cjs ava -v test-dist/test/regular/*.js
 
   build:
     runs-on: windows-2022
@@ -58,6 +62,18 @@ jobs:
           cache: yarn
       - name: Install
         run: yarn install --immutable
+      # Background removal and face filters, an OBS plugin of our own
+      - name: Build the camera filters
+        shell: pwsh
+        run: |
+          cmake -S native/camera-filters -B native-build -G "Visual Studio 17 2022" -A x64
+          if ($LASTEXITCODE) { exit 1 }
+          cmake --build native-build --config Release --target vortexdq-camera-filters --parallel | Tee-Object native-build.log
+          if ($LASTEXITCODE) {
+            Select-String native-build.log -Pattern ' error ' | Select-Object -Unique -First 8 | ForEach-Object { "::error::$($_.Line.Trim())" }
+            exit 1
+          }
+          Copy-Item native-build/Release/vortexdq-camera-filters.dll node_modules/obs-studio-node/obs-plugins/64bit/
       - name: Compile
         run: yarn compile:production
         env:
@@ -84,7 +100,7 @@ jobs:
       fail-fast: false
       matrix:
         # The old app that this one replaces, and the earlier releases of this one.
-        from: ['1.0.5.6', '1.22.7.0', '1.22.8.0']
+        from: ['1.0.5.6', '1.22.8.0', '1.22.9.0']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8

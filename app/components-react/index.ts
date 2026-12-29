@@ -6,6 +6,9 @@ import IconLibraryProperties from './windows/IconLibraryProperties';
 import ScreenCaptureProperties from './windows/ScreenCaptureProperties';
 import GuestCamProperties from './windows/GuestCamProperties';
 import StreamAlerts from './windows/StreamAlerts';
+import LiveCameras from './windows/LiveCameras';
+import AutoDirector from './windows/AutoDirector';
+import AiAgents from './windows/AiAgents';
 import News from './windows/notifications/News';
 import PerformanceMetrics from './shared/PerformanceMetrics';
 import Display from './shared/Display';
@@ -64,6 +67,9 @@ export const components = {
   ScreenCaptureProperties,
   GuestCamProperties: createRoot(GuestCamProperties),
   StreamAlerts: createRoot(StreamAlerts),
+  LiveCameras: createRoot(LiveCameras),
+  AutoDirector: createRoot(AutoDirector),
+  AiAgents: createRoot(AiAgents),
   News,
   PerformanceMetrics,
   ManageSceneCollections,

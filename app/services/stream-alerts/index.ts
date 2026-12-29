@@ -1,24 +1,30 @@
 import { ObjectSchema } from 'realm';
+import { Subject } from 'rxjs';
 import { Inject, InitAfter, Service } from 'services/core';
 import { $t } from 'services/i18n';
 import { platformAuthorizedRequest } from 'services/platforms/utils';
+import { YoutubeService } from 'services/platforms/youtube';
 import { RealmObject } from 'services/realm';
 import type { IRecentEvent } from 'services/recent-events';
 import { SceneCollectionsService } from 'services/scene-collections';
 import { ScenesService } from 'services/scenes';
 import { SourcesService } from 'services/sources';
+import { EStreamingState, StreamingService } from 'services/streaming';
 import { UserService } from 'services/user';
 import { WebsocketService } from 'services/websocket';
 import { WindowsService } from 'services/windows';
 import { IEventSubEvent, IEventSubSubscription, TwitchEventSub } from './event-sub';
+import { KickChat } from './kick-chat';
+import { TKickEvent } from './kick-events';
 import { TOverlayKind } from './overlay-page';
 import { OverlayServer } from './overlay-server';
+import { TYoutubeChatEvent, YoutubeChat } from './youtube-chat';
 
 const SETTINGS_STORAGE = 'VortexdqStudioAlerts';
 const PAUSE_BETWEEN_ALERTS = 700;
 const MAX_QUEUE = 50;
 
-export type TAlertType = 'follow' | 'subscription' | 'gift' | 'bits' | 'raid';
+export type TAlertType = 'follow' | 'subscription' | 'gift' | 'bits' | 'superchat' | 'raid';
 
 export interface IAlertTypeSettings {
   type: string;
@@ -42,7 +48,8 @@ export interface IAlertSettings {
 interface IAlert {
   type: TAlertType;
   name: string;
-  amount?: number;
+  /** A number, or money the way the platform writes it */
+  amount?: number | string;
   months?: number;
   message?: string;
 }
@@ -60,6 +67,8 @@ AlertTypeInfo.register();
 class StreamAlertsState extends RealmObject {
   /** Whether events from Twitch are coming in */
   connected: boolean;
+  /** Why YouTube chat stopped during this stream, empty if it did not */
+  youtubeProblem: string;
   paused: boolean;
   types: IAlertTypeSettings[];
   image: string;
@@ -72,6 +81,7 @@ class StreamAlertsState extends RealmObject {
     name: 'StreamAlertsState',
     properties: {
       connected: { type: 'bool', default: false },
+      youtubeProblem: { type: 'string', default: '' },
       paused: { type: 'bool', default: false },
       types: { type: 'list', objectType: 'AlertTypeInfo', default: [] as AlertTypeInfo[] },
       image: { type: 'string', default: '' },
@@ -87,7 +97,8 @@ StreamAlertsState.register();
 
 /**
  * Alerts and chat on the stream, without a server in between: Twitch sends events straight to
- * Studio, and Studio draws them with browser sources that load a page from this computer.
+ * Studio, YouTube is asked for them while live, Kick sends them through vortexdq.com, and Studio draws them with browser sources that
+ * load a page from this computer. The chat holds all platforms, each message with its logo.
  *
  * Events also go to the Mini Feed, in the format `RecentEventsService` already understands.
  */
@@ -99,8 +110,13 @@ export class StreamAlertsService extends Service {
   @Inject() private sourcesService: SourcesService;
   @Inject() private sceneCollectionsService: SceneCollectionsService;
   @Inject() private windowsService: WindowsService;
+  @Inject() private streamingService: StreamingService;
+  @Inject() private youtubeService: YoutubeService;
 
   state = StreamAlertsState.inject();
+
+  /** Someone wrote something, on any platform */
+  chatMessage = new Subject<void>();
 
   private settings: IAlertSettings;
   private queue: IAlert[] = [];
@@ -125,6 +141,16 @@ export class StreamAlertsService extends Service {
     }),
   );
 
+  private youtubeChat = new YoutubeChat(url => platformAuthorizedRequest('youtube', url));
+  private kickChat = new KickChat(
+    () => this.userService.state.auth?.platforms.kick?.token ?? '',
+    () => this.userService.refreshPlatformToken('kick'),
+  );
+  /** The Kick account events are coming in for */
+  private kickId = '';
+  /** The YouTube broadcast that is being followed */
+  private broadcastId = '';
+
   init() {
     super.init();
     this.settings = this.loadSettings();
@@ -137,6 +163,11 @@ export class StreamAlertsService extends Service {
     this.userService.platformAuthUpdated.subscribe(() => this.updateConnection());
     this.userService.userLogout.subscribe(() => this.updateConnection());
     this.updateConnection();
+    this.kickChat.events.subscribe(event => this.handleKickEvent(event));
+
+    this.youtubeChat.events.subscribe(event => this.handleYoutubeEvent(event));
+    this.youtubeChat.stopped.subscribe(youtubeProblem => this.setState({ youtubeProblem }));
+    this.streamingService.streamingStatusChange.subscribe(status => this.followYoutube(status));
 
     this.server
       .start()
@@ -181,6 +212,7 @@ export class StreamAlertsService extends Service {
         { type: 'subscription', enabled: true, text: $t('{name} subscribed (month {months})') },
         { type: 'gift', enabled: true, text: $t('{name} gifted {amount} subs') },
         { type: 'bits', enabled: true, text: $t('{name} cheered {amount} bits') },
+        { type: 'superchat', enabled: true, text: $t('{name} donated {amount}') },
         { type: 'raid', enabled: true, text: $t('{name} raided with {amount} viewers') },
       ],
       image: '',
@@ -244,9 +276,11 @@ export class StreamAlertsService extends Service {
       {
         type: type as TAlertType,
         name: 'VortexDQ',
-        amount: type === 'gift' ? 5 : 100,
+        amount: { gift: 5, superchat: '$5.00' }[type] ?? 100,
         months: 3,
-        message: ['subscription', 'bits'].includes(type) ? $t('This is a test message') : '',
+        message: ['subscription', 'bits', 'superchat'].includes(type)
+          ? $t('This is a test message')
+          : '',
       },
       true,
     );
@@ -257,7 +291,8 @@ export class StreamAlertsService extends Service {
       {
         type: (event.gifter ? 'gift' : event.type) as TAlertType,
         name: event.gifter || event.from || event.name,
-        amount: Number(event.amount) || event.raiders || 1,
+        amount:
+          event.type === 'superchat' ? event.amount : Number(event.amount) || event.raiders || 1,
         months: event.months,
         message: event.message,
       },
@@ -325,6 +360,7 @@ export class StreamAlertsService extends Service {
   /* ---------- events from Twitch ---------- */
 
   private updateConnection() {
+    this.updateKick();
     const twitch = this.userService.isLoggedIn && this.userService.state.auth.platforms.twitch;
     const channelId = twitch ? twitch.id : '';
 
@@ -410,7 +446,9 @@ export class StreamAlertsService extends Service {
       }
 
       case 'channel.chat.message':
+        this.chatMessage.next();
         return this.server.send('chat', 'chat', {
+          platform: 'twitch',
           id: event.message_id,
           userId: event.chatter_user_id,
           name: event.chatter_user_name,
@@ -428,13 +466,119 @@ export class StreamAlertsService extends Service {
     }
   }
 
+  /* ---------- events from Kick ---------- */
+
+  private updateKick() {
+    const kick = this.userService.isLoggedIn && this.userService.state.auth.platforms.kick;
+    const kickId = kick ? kick.id : '';
+    if (kickId === this.kickId) return;
+    this.kickId = kickId;
+    this.kickChat.stop();
+    if (kickId) this.kickChat.start();
+  }
+
+  private handleKickEvent(event: TKickEvent) {
+    const { name } = event;
+    switch (event.kind) {
+      case 'chat': {
+        const { id, userId, parts } = event;
+        this.chatMessage.next();
+        return this.server.send('chat', 'chat', { id, userId, name, parts, platform: 'kick' });
+      }
+      case 'follow':
+        this.enqueue({ name, type: 'follow' });
+        return this.addToFeed('follow', { name }, 'kick_account');
+      case 'subscription': {
+        const { months } = event;
+        this.enqueue({ name, months, type: 'subscription' });
+        return this.addToFeed('subscription', { name, months }, 'kick_account');
+      }
+      case 'gift': {
+        const { amount } = event;
+        this.enqueue({ name, amount, type: 'gift' });
+        const viewers = $t('%{amount} viewers', { amount });
+        return this.addToFeed(
+          'subscription',
+          { gifter: name, name: viewers, months: 1 },
+          'kick_account',
+        );
+      }
+      case 'kicks': {
+        const { amount, message } = event;
+        this.enqueue({ name, message, type: 'superchat', amount: `${amount} KICKs` });
+        return this.addToFeed('kicks', { name, message, amount: String(amount) }, 'kick_account');
+      }
+    }
+  }
+
+  /* ---------- events from YouTube ---------- */
+
+  private followYoutube(status: EStreamingState) {
+    if (status === EStreamingState.Live) {
+      // Reconnecting reports live again, for the same broadcast
+      const { broadcastId } = this.youtubeService.state.settings;
+      const isLinked = this.userService.views.linkedPlatforms.includes('youtube');
+      const isUsed = this.streamingService.views.enabledPlatforms.includes('youtube');
+      if (!broadcastId || !isLinked || !isUsed || broadcastId === this.broadcastId) return;
+      this.broadcastId = broadcastId;
+      this.setState({ youtubeProblem: '' });
+      this.youtubeChat.start(broadcastId);
+    } else if (status === EStreamingState.Offline) {
+      this.broadcastId = '';
+      this.youtubeChat.stop();
+    }
+  }
+
+  private handleYoutubeEvent(event: TYoutubeChatEvent) {
+    switch (event.kind) {
+      case 'chat': {
+        const { id, userId, name, parts } = event;
+        this.chatMessage.next();
+        return this.server.send('chat', 'chat', { id, userId, name, parts, platform: 'youtube' });
+      }
+      case 'remove-message':
+        return this.server.send('chat', 'chat-remove', { id: event.id });
+      case 'remove-user':
+        return this.server.send('chat', 'chat-remove', { userId: event.userId });
+      case 'subscriber':
+        this.enqueue({ name: event.name, type: 'follow' });
+        return this.addToFeed('follow', { name: event.name }, 'youtube_account');
+      case 'superchat': {
+        const { name, amount, message } = event;
+        this.enqueue({ name, amount, message, type: 'superchat' });
+        return this.addToFeed(
+          'superchat',
+          { name, amount, message, displayString: amount },
+          'youtube_account',
+        );
+      }
+      case 'member': {
+        const { name, months, message } = event;
+        this.enqueue({ name, months, message, type: 'subscription' });
+        return this.addToFeed('subscription', { name, months, message }, 'youtube_account');
+      }
+      case 'gift':
+        this.enqueue({ name: event.name, type: 'gift', amount: event.amount });
+        return this.addToFeed(
+          'subscription',
+          {
+            gifter: event.name,
+            name: $t('%{amount} viewers', { amount: event.amount }),
+            months: 1,
+          },
+          'youtube_account',
+        );
+    }
+  }
+
   private addToFeed(
-    type: 'follow' | 'subscription' | 'bits' | 'raid',
+    type: 'follow' | 'subscription' | 'bits' | 'raid' | 'superchat' | 'kicks',
     event: Partial<IRecentEvent>,
+    account = 'twitch_account',
   ) {
     this.websocketService.socketEvent.next({
       type,
-      for: 'twitch_account',
+      for: account,
       message: [{ ...event, created_at: new Date().toISOString() } as IRecentEvent],
     });
   }

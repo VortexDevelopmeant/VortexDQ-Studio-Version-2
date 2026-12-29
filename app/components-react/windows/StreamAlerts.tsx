@@ -15,8 +15,10 @@ import styles from './StreamAlerts.m.less';
 /** Alerts and chat that are drawn on the stream */
 export default function StreamAlerts() {
   const { StreamAlertsService, UserService } = Services;
-  const { connected, types } = useRealmObject(StreamAlertsService.state);
-  const { hasTwitch } = useVuex(() => ({
+  const { connected, types, youtubeProblem } = useRealmObject(StreamAlertsService.state);
+  const { hasTwitch, hasYoutube, hasKick } = useVuex(() => ({
+    hasYoutube: UserService.views.linkedPlatforms.includes('youtube'),
+    hasKick: UserService.views.linkedPlatforms.includes('kick'),
     hasTwitch: UserService.views.linkedPlatforms.includes('twitch'),
   }));
 
@@ -27,12 +29,20 @@ export default function StreamAlerts() {
 
   return (
     <ModalLayout scrollable>
-      {!hasTwitch && (
+      {!hasTwitch && !hasYoutube && !hasKick && (
         <Alert
           type="info"
           showIcon
-          message={$t('Connect Twitch to get alerts and chat. You can already set them up.')}
-          action={<ConnectButton platform="twitch" />}
+          message={$t(
+            'Connect YouTube, Kick or Twitch to get alerts and chat. You can already set them up.',
+          )}
+          action={
+            <>
+              <ConnectButton platform="youtube" />
+              <ConnectButton platform="kick" />
+              <ConnectButton platform="twitch" />
+            </>
+          }
           style={{ marginBottom: 16 }}
         />
       )}
@@ -47,8 +57,26 @@ export default function StreamAlerts() {
         />
       )}
 
+      {youtubeProblem && (
+        <Alert
+          type="warning"
+          showIcon
+          message={
+            youtubeProblem.includes('Exceeded')
+              ? $t('YouTube chat and alerts have reached their limit for today.')
+              : $t('YouTube chat is turned off for this stream, so it can not be shown.')
+          }
+          style={{ marginBottom: 16 }}
+        />
+      )}
+
       <section className={styles.section}>
         <h2>{$t('Add to current scene')}</h2>
+        <p>
+          {$t(
+            'The chat shows YouTube, Kick and Twitch together, with a logo in front of each name. YouTube starts when you go live.',
+          )}
+        </p>
         <div className={styles.buttons}>
           <Button type="primary" onClick={() => add('alerts')} data-name="add-alerts">
             {$t('Add alerts')}
@@ -84,6 +112,7 @@ function AlertTypeRow(p: { item: IAlertTypeSettings }) {
     subscription: $t('Subscription'),
     gift: $t('Gifted subs'),
     bits: $t('Bits'),
+    superchat: $t('Donation'),
     raid: $t('Raid'),
   };
 

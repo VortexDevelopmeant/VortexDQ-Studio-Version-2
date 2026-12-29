@@ -110,5 +110,51 @@
     }, onState);
   }
 
-  window.VdqRtc = { keepConnected: keepConnected, play: play };
+  // Every guest receives everyone else, so the load grows with each guest. The picture that is on
+  // the stream stays sharp, guests who wait backstage send a small one.
+  // Studio raises `level` (0 to 2) while the host's computer can't keep up.
+  function videoQuality(guests, onAir, isScreen, level) {
+    var quality;
+    if (guests <= 1) quality = { height: 720, bitrate: 3000000, fps: 30 };
+    else if (onAir) {
+      quality = guests <= 3 ? { height: 720, bitrate: 2200000, fps: 30 }
+        : guests <= 6 ? { height: 720, bitrate: 1500000, fps: 30 }
+        : { height: 540, bitrate: 900000, fps: 30 };
+    } else {
+      quality = guests <= 3 ? { height: 480, bitrate: 900000, fps: 30 }
+        : guests <= 6 ? { height: 360, bitrate: 500000, fps: 24 }
+        : { height: 270, bitrate: 250000, fps: 15 };
+    }
+    if (level > 0) {
+      var scale = level >= 2 ? 0.5 : 0.7;
+      quality = {
+        height: Math.max(180, Math.round(quality.height * scale)),
+        bitrate: Math.max(150000, Math.round(quality.bitrate * scale)),
+        fps: level >= 2 ? Math.min(quality.fps, 20) : quality.fps,
+      };
+    }
+    // Text has to stay readable: keep all pixels and show fewer frames instead
+    if (isScreen) quality = { height: 0, bitrate: Math.max(quality.bitrate, 1200000), fps: onAir || guests <= 1 ? 30 : 10 };
+    return quality;
+  }
+
+  // Changes a running connection without a new negotiation, so the picture does not drop. Browsers
+  // refuse a change while the last one is still running, so only the newest waits for its turn.
+  function limitVideo(sender, quality) {
+    sender.vdqWanted = quality;
+    if (sender.vdqBusy) return;
+    var parameters = sender.getParameters(), encoding = parameters.encodings && parameters.encodings[0];
+    if (!encoding || !sender.track) return;
+    var height = sender.track.getSettings().height || 720;
+    encoding.maxBitrate = quality.bitrate;
+    encoding.maxFramerate = quality.fps;
+    encoding.scaleResolutionDownBy = quality.height ? Math.max(1, height / quality.height) : 1;
+    sender.vdqBusy = true;
+    sender.setParameters(parameters).catch(function () { /* old browser: stays as it was */ }).then(function () {
+      sender.vdqBusy = false;
+      if (sender.vdqWanted !== quality) limitVideo(sender, sender.vdqWanted);
+    });
+  }
+
+  window.VdqRtc = { keepConnected: keepConnected, play: play, videoQuality: videoQuality, limitVideo: limitVideo };
 })();
