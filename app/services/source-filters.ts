@@ -49,6 +49,8 @@ export type TSourceFilterType =
   | 'compressor_filter'
   | 'vst_filter'
   | 'face_mask_filter'
+  | 'vortexdq_background_removal'
+  | 'vortexdq_face_filter'
   | 'invert_polarity_filter'
   | 'limiter_filter'
   | 'expander_filter'
@@ -233,6 +235,9 @@ export class SourceFiltersService extends StatefulService<IFiltersServiceState> 
   private getTypes() {
     const obsAvailableTypes = obs.FilterFactory.types();
     const allowlistedTypes: IObsListOption<TSourceFilterType>[] = [
+      // Ours, see `native/camera-filters`
+      { description: $t('Background Removal'), value: 'vortexdq_background_removal' },
+      { description: $t('Face Filters'), value: 'vortexdq_face_filter' },
       { description: $t('Image Mask/Blend'), value: 'mask_filter_v2' },
       { description: $t('Crop/Pad'), value: 'crop_filter' },
       { description: $t('Gain'), value: 'gain_filter' },

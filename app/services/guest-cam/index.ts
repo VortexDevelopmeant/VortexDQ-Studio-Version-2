@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { ObjectSchema } from 'realm';
+import { Subject } from 'rxjs';
 import {
   AudioService,
   NotificationsService,
@@ -146,8 +147,13 @@ export class GuestCamService extends Service {
   private invites: IGuestInvite[] = [];
   /** Guests the host removed. They need a new link to come back. */
   private removedGuests = new Set<string>();
+  /** A phone that was added as a camera came in */
+  cameraJoined = new Subject<string>();
+
   /** Invites sent to a friend. Whoever holds the code was already chosen by the host. */
   private friendInvites = new Set<string>();
+  /** Links for the host's own phones */
+  private cameraInvites = new Set<string>();
   private pictureLevel = 0;
 
   private microphone: HostMicrophone | null = null;
@@ -218,6 +224,26 @@ export class GuestCamService extends Service {
     return url;
   }
 
+  /** Creates a link that turns a phone into a camera. It comes in without asking. */
+  async createCameraLink(): Promise<string> {
+    const url = await this.createInvite(true);
+    this.cameraInvites.add(this.invites[0].id);
+    return url.replace('#', '?camera=1#');
+  }
+
+  /** An address for a camera that sends by itself, without a browser */
+  createCameraStream() {
+    return this.fetchCredentials('camera');
+  }
+
+  /** Puts a phone on the stream, in the scene for cameras */
+  showCamera(guestId: string, sceneId: string) {
+    const guest = this.guests.get(guestId);
+    if (!guest) return;
+    if (!guest.sourceId) this.createSource(guest, sceneId);
+    this.setVisible(guestId, true);
+  }
+
   async revokeInvite(id: string) {
     await vortexdqApi('relay/passes/revoke', {
       token: await this.vortexdqAccountService.getAccessToken(),
@@ -239,13 +265,15 @@ export class GuestCamService extends Service {
       await this.issueCredentials(guest);
       // The guest may have been removed in the meantime
       if (this.guests.get(guestId) !== guest) return;
-      if (!this.assignVacantSource(guest)) this.createSource(guest);
+      const isCamera = this.cameraInvites.has(guest.inviteId);
+      if (!isCamera && !this.assignVacantSource(guest)) this.createSource(guest);
       await this.startMicrophone();
       this.relay.send(guestId, {
         event: 'invite_response',
         request_id: guest.requestId,
         status: 'approved',
       });
+      if (isCamera) this.cameraJoined.next(guestId);
       this.sendGrant(guest);
       this.sendFeeds();
     } catch (e: unknown) {
@@ -534,8 +562,9 @@ export class GuestCamService extends Service {
 
   /* ---------- sources ---------- */
 
-  private createSource(guest: IGuestConnection) {
-    const scene = this.scenesService.views.activeScene;
+  private createSource(guest: IGuestConnection, sceneId?: string) {
+    const { views } = this.scenesService;
+    const scene = sceneId ? views.getScene(sceneId) : views.activeScene;
     if (!scene) return;
 
     const name = this.sourcesService.views.suggestName($t('Guest: %{name}', { name: guest.name }));
@@ -639,6 +668,7 @@ export class GuestCamService extends Service {
     });
     this.removedGuests.clear();
     this.friendInvites.clear();
+    this.cameraInvites.clear();
     this.setInvites([]);
     this.relay.stop();
   }

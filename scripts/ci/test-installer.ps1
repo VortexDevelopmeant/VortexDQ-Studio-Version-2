@@ -53,8 +53,57 @@ function Wait-Log([string] $text, [int] $seconds) {
   throw "The app did not log this within $seconds seconds: $text"
 }
 
+function Invoke-Agent([string] $method, [hashtable] $params) {
+  $body = @{ jsonrpc = '2.0'; id = 1; method = $method; params = $params } | ConvertTo-Json -Depth 10
+  $answer = Invoke-RestMethod 'http://127.0.0.1:17596/mcp' -Method Post -ContentType 'application/json' `
+    -Headers @{ Authorization = 'Bearer ci-test' } -Body $body -TimeoutSec 60
+  if ($answer.error) { throw "Agent: $method failed: $($answer.error.message)" }
+  $answer.result
+}
+
+function Use-Tool([string] $name, [hashtable] $arguments = @{}) {
+  $result = Invoke-Agent 'tools/call' @{ name = $name; arguments = $arguments }
+  if ($result.isError) { throw "Agent: $name failed: $($result.content[0].text)" }
+  $result.content[0]
+}
+
+# Works in the app the way an AI agent does, and puts our filters on a painting.
+function Test-Agent {
+  $server = Invoke-Agent 'initialize' @{ protocolVersion = '2025-06-18' }
+  Write-Host "Agent connected to $($server.serverInfo.name) $($server.serverInfo.version)"
+  Write-Host (Use-Tool 'get_status').text
+  Use-Tool 'create_scene' @{ name = 'Agent test' } | Out-Null
+  Use-Tool 'switch_scene' @{ scene = 'Agent test' } | Out-Null
+
+  $picture = (Resolve-Path 'native/camera-filters/test/painting.jpg').Path
+  foreach ($filter in 'vortexdq_face_filter', 'vortexdq_background_removal') {
+    Use-Tool 'add_source' @{ type = 'image_source'; name = $filter; settings = @{ file = $picture } } | Out-Null
+    $added = Use-Tool 'add_filter' @{ source = $filter; type = $filter }
+    Write-Host "$filter added: $($added.text)"
+    $x = if ($filter -eq 'vortexdq_face_filter') { 50 } else { 700 }
+    $placed = Use-Tool 'arrange_source' @{ source = $filter; x = $x; y = 50; height = 600 }
+    Write-Host $placed.text
+    Start-Sleep -Seconds 8
+  }
+  $screenshot = Use-Tool 'take_screenshot'
+  [IO.File]::WriteAllBytes("$OutputDirectory\filters.jpg", [Convert]::FromBase64String($screenshot.data))
+
+  $log = Get-ChildItem "$data\node-obs\logs\*.txt" | Sort-Object LastWriteTime | Select-Object -Last 1
+  if (-not (Select-String $log -SimpleMatch '[vortexdq-camera-filters] loaded' -Quiet)) { throw 'The camera filters were not loaded' }
+  $bad = @(Select-String $log -Pattern 'camera-filters\].*(effect:|Oops|crash|failed)')
+  if ($bad) { throw "Camera filters: $($bad[0].Line)" }
+
+  Use-Tool 'set_auto_director' @{ game = 'Agent test'; on = $true } | Out-Null
+  Use-Tool 'set_auto_director' @{ on = $false } | Out-Null
+  foreach ($filter in 'vortexdq_face_filter', 'vortexdq_background_removal') { Use-Tool 'remove_source' @{ source = $filter } | Out-Null }
+  Use-Tool 'remove_scene' @{ scene = 'Agent test' } | Out-Null
+  Write-Host 'Agent test passed'
+}
+
 $old = Join-Path $env:RUNNER_TEMP $oldFile
-Invoke-WebRequest "$site/$oldFile" -OutFile $old
+# A download that breaks off half way continues where it was
+curl.exe --fail --silent --show-error --location --retry 8 --retry-all-errors --retry-delay 3 -C - -o $old "$site/$oldFile"
+if ($LASTEXITCODE) { throw "$oldFile could not be downloaded" }
 if ((Get-FileHash $old -Algorithm SHA256).Hash -ne $oldHash) { throw 'Unexpected old installer' }
 if ($isOldApp) {
   Install $old @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') 10
@@ -76,6 +125,7 @@ try {
   # --skip-update: the live feed may already offer a newer version than the one being tested.
   $started = Get-Date
   $env:ELECTRON_ENABLE_LOGGING = '1'
+  $env:VORTEXDQ_STUDIO_AGENT_KEY = 'ci-test' # lets this script work in the app like an AI agent
   $app = Start-Process -FilePath $newApp -ArgumentList '--skip-update' -PassThru `
     -RedirectStandardOutput "$OutputDirectory\stdout.txt" -RedirectStandardError "$OutputDirectory\stderr.txt"
   $null = $app.Handle
@@ -96,6 +146,8 @@ try {
   if (-not (Test-Path "$env:ProgramFiles\VortexDQ Studio\shared-resources\game_capture_list.json")) {
     throw 'The game capture list is missing'
   }
+  Test-Agent
+
   $problems = @(Select-String -Path "$data\app.log" -SimpleMatch '[error]')
   if ($problems) { throw "The app logged an error: $($problems[0].Line)" }
 

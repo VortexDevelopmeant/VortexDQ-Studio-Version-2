@@ -48,6 +48,9 @@ import { NavigationService } from 'services/navigation';
 import { StreamingService } from 'services/streaming';
 import { FriendsService } from 'services/friends';
 import { StreamFixerService } from 'services/stream-fixer';
+import { LiveCamerasService } from 'services/live-cameras';
+import { AutoDirectorService } from 'services/auto-director';
+import { AiAgentsService } from 'services/ai-agents';
 import { VirtualWebcamService } from 'services/virtual-webcam';
 import { WebsocketService } from 'services/websocket';
 import { ObsModuleLoadNotificationsService } from 'services/obs-module-load-notifications-service';
@@ -118,6 +121,9 @@ export class AppService extends StatefulService<IAppState> {
   @Inject() private streamAvatarService: StreamAvatarService;
   @Inject() private friendsService: FriendsService;
   @Inject() private streamFixerService: StreamFixerService;
+  @Inject() private liveCamerasService: LiveCamerasService;
+  @Inject() private autoDirectorService: AutoDirectorService;
+  @Inject() private aiAgentsService: AiAgentsService;
   @Inject() private navigationService: NavigationService;
   @Inject() private streamingService: StreamingService;
   @Inject() private virtualWebcamService: VirtualWebcamService;
@@ -177,6 +183,9 @@ export class AppService extends StatefulService<IAppState> {
     this.dismissablesService.initialize();
     this.friendsService.start();
     this.streamFixerService.start();
+    this.liveCamerasService.start();
+    this.autoDirectorService.start();
+    this.aiAgentsService.start();
 
     electron.ipcRenderer.on('shutdown', () => {
       this.windowsService.hideMainWindow();

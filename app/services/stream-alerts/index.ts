@@ -1,4 +1,5 @@
 import { ObjectSchema } from 'realm';
+import { Subject } from 'rxjs';
 import { Inject, InitAfter, Service } from 'services/core';
 import { $t } from 'services/i18n';
 import { platformAuthorizedRequest } from 'services/platforms/utils';
@@ -111,6 +112,9 @@ export class StreamAlertsService extends Service {
   @Inject() private youtubeService: YoutubeService;
 
   state = StreamAlertsState.inject();
+
+  /** Someone wrote something, on any platform */
+  chatMessage = new Subject<void>();
 
   private settings: IAlertSettings;
   private queue: IAlert[] = [];
@@ -432,6 +436,7 @@ export class StreamAlertsService extends Service {
       }
 
       case 'channel.chat.message':
+        this.chatMessage.next();
         return this.server.send('chat', 'chat', {
           platform: 'twitch',
           id: event.message_id,
@@ -473,6 +478,7 @@ export class StreamAlertsService extends Service {
     switch (event.kind) {
       case 'chat': {
         const { id, userId, name, parts } = event;
+        this.chatMessage.next();
         return this.server.send('chat', 'chat', { id, userId, name, parts, platform: 'youtube' });
       }
       case 'remove-message':

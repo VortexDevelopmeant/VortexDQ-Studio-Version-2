@@ -38,6 +38,9 @@ export function useToolsNav() {
     VortexdqAccountService,
     SourcesService,
     StreamAlertsService,
+    LiveCamerasService,
+    AutoDirectorService,
+    AiAgentsService,
   } = Services;
 
   const { signedIn, name } = useVortexdqAccount();
@@ -158,6 +161,33 @@ export function useToolsNav() {
         className={cx(styles.compact, styles.iconOnly)}
         wrapperClassName={styles.toolsNav}
         data-testid="nav-alerts"
+      />
+
+      <MenuItem
+        title={$t('Cameras and IRL')}
+        icon={<i className="icon-webcam" />}
+        onClick={() => LiveCamerasService.actions.showWindow()}
+        className={cx(styles.compact, styles.iconOnly)}
+        wrapperClassName={styles.toolsNav}
+        data-testid="nav-cameras"
+      />
+
+      <MenuItem
+        title={$t('Auto Director')}
+        icon={<i className="icon-ai" />}
+        onClick={() => AutoDirectorService.actions.showWindow()}
+        className={cx(styles.compact, styles.iconOnly)}
+        wrapperClassName={styles.toolsNav}
+        data-testid="nav-director"
+      />
+
+      <MenuItem
+        title={$t('AI Agents')}
+        icon={<i className="fas fa-robot" />}
+        onClick={() => AiAgentsService.actions.showWindow()}
+        className={cx(styles.compact, styles.iconOnly)}
+        wrapperClassName={styles.toolsNav}
+        data-testid="nav-agents"
       />
 
       <MenuItem

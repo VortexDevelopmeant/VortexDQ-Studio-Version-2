@@ -115,6 +115,30 @@ export class StreamAlerts extends ReactComponent {}
 
 @Component({
   props: {
+    name: { default: 'LiveCameras' },
+    wrapperStyles: { default: () => ({ height: '100%' }) },
+  },
+})
+export class LiveCameras extends ReactComponent {}
+
+@Component({
+  props: {
+    name: { default: 'AutoDirector' },
+    wrapperStyles: { default: () => ({ height: '100%' }) },
+  },
+})
+export class AutoDirector extends ReactComponent {}
+
+@Component({
+  props: {
+    name: { default: 'AiAgents' },
+    wrapperStyles: { default: () => ({ height: '100%' }) },
+  },
+})
+export class AiAgents extends ReactComponent {}
+
+@Component({
+  props: {
     name: { default: 'IconLibraryProperties' },
     wrapperStyles: { default: () => ({ height: '100%' }) },
   },

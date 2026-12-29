@@ -161,6 +161,9 @@ export class AudioService extends StatefulService<IAudioSourcesState> {
 
   volmeterSubscriptions: Dictionary<number[]> = {};
 
+  /** How loud every source is right now, in dB */
+  readonly levels = new Map<string, number>();
+
   /**
    * Maps source ids to arrays of message channels
    */
@@ -368,6 +371,7 @@ export class AudioService extends StatefulService<IAudioSourcesState> {
         }
       }
 
+      this.levels.set(info.sourceName, Math.max(...volmeter.peak));
       this.sendVolmeterData(info.sourceName, volmeter);
     });
 
@@ -441,6 +445,7 @@ export class AudioService extends StatefulService<IAudioSourcesState> {
     this.sourceData[sourceId].volmeter.destroy();
     delete this.sourceData[sourceId];
     delete this.volmeterPending[sourceId];
+    this.levels.delete(sourceId);
     this.REMOVE_AUDIO_SOURCE(sourceId);
   }
 

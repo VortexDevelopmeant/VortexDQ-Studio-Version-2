@@ -9,6 +9,9 @@
   var API = '/agent09-api/api/v1/relay/guest-token';
   var invite = /^#([A-Za-z0-9._:-]{1,128})\.([A-Za-z0-9_-]{43})$/.exec(location.hash);
   var host = invite && invite[1], code = invite && invite[2];
+  // The host's own phone, used as a camera: starts with the camera on the back and hears nobody
+  var isCamera = new URLSearchParams(location.search).has('camera');
+  var facing = isCamera ? 'environment' : '';
 
   var state = 'setup'; // setup, asking, live, ended
   var local = { video: null, audio: null, screen: null };
@@ -70,7 +73,7 @@
     if (local.audio) local.audio.enabled = micOn;
     var track = outgoingVideo();
     $('preview').srcObject = new MediaStream([track]);
-    document.querySelector('.self').classList.toggle('mirror', track === local.video);
+    document.querySelector('.self').classList.toggle('mirror', track === local.video && facing !== 'environment');
     var pc = publisher && publisher.connection();
     if (pc) pc.getSenders().forEach(function (sender) {
       var next = sender.vdqKind === 'video' ? outgoingVideo() : outgoingAudio();
@@ -91,6 +94,7 @@
       ? { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }
       : { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
     if (deviceId) wanted.deviceId = { exact: deviceId };
+    else if (kind === 'video' && facing) wanted.facingMode = { ideal: facing };
     // Release the old device first: some cameras cannot be opened twice.
     if (local[kind]) { local[kind].stop(); local[kind] = null; }
     var request = {}; request[kind] = wanted;
@@ -219,7 +223,7 @@
       finish(data.message || 'The host declined your request.', true);
     }
     if (data.event === 'web_grant') goLive(data);
-    if (data.event === 'feeds' && state === 'live') showFeeds(data.feeds);
+    if (data.event === 'feeds' && state === 'live' && !isCamera) showFeeds(data.feeds);
     if (data.event === 'on_air' && state === 'live') tally(!!data.visible);
     if (data.event === 'picture_level' && state === 'live') { pictureLevel = Number(data.level) || 0; tuneQuality(); }
     if (data.event === 'guest_removed') finish('The host ended your visit. Thanks for joining.');
@@ -246,7 +250,7 @@
     $('title').textContent = 'You are in';
     pictureLevel = Number(grant.picture_level) || 0;
     tally(!!grant.visible);
-    showFeeds(grant.feeds);
+    if (isCamera) { $('title').textContent = 'This phone is a camera'; keepAwake(); } else showFeeds(grant.feeds);
     // Same address: only the feeds changed, or this page asked again after a reconnect
     if (again && publisher && grant.publish.stream === published) return;
     if (publisher) publisher.stop();
@@ -264,7 +268,9 @@
       if (state !== 'live') return;
       if (now === 'live') {
         tuneQuality();
-        status('The host sees and hears you. The light at the top turns red when you are on the stream.');
+        status(isCamera
+          ? 'Connected. Keep this page open and the screen on.'
+          : 'The host sees and hears you. The light at the top turns red when you are on the stream.');
         send({ event: 'guest_status', state: 'live', detail: '' });
       } else {
         status('Connecting your camera...');
@@ -312,15 +318,58 @@
     [socketTimer, askTimer, refreshTimer].forEach(clearTimeout);
     if (publisher) publisher.stop();
     publisher = null;
+    letSleep();
     showFeeds([]);
     if (socket) { var old = socket; socket = null; old.close(); }
     $('tally').hidden = true;
     $('leave').hidden = true;
     $('form').hidden = false;
     $('join').disabled = false;
-    $('join').textContent = 'Ask again';
+    $('join').textContent = isCamera ? 'Connect again' : 'Ask again';
     $('title').textContent = isError ? 'You are not in' : 'You left the show';
     status(text, isError);
+  }
+
+  /* ---------- phone as a camera ---------- */
+
+  var awake = null;
+  // A phone that locks its screen stops the camera
+  function keepAwake() {
+    if (!isCamera || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+    navigator.wakeLock.request('screen').then(function (lock) { awake = lock; }, function () {});
+  }
+
+  function letSleep() {
+    if (awake) awake.release().catch(function () {});
+    awake = null;
+  }
+
+  // Coming back from another app: phones stop the camera in the background
+  async function wakeUp() {
+    if (document.visibilityState !== 'visible' || state !== 'live') return;
+    keepAwake();
+    if (!local.video || local.video.readyState === 'ended') await capture('video');
+    if (!local.audio || local.audio.readyState === 'ended') await capture('audio');
+    applyTracks();
+  }
+
+  function setUpCamera() {
+    document.body.classList.add('camera');
+    document.title = 'Phone camera | VortexDQ Studio';
+    $('title').textContent = 'Use this phone as a camera';
+    $('name').value = 'Phone';
+    $('join').textContent = 'Connect';
+    $('flip').hidden = false;
+    $('screen').hidden = true;
+    status('Hold the phone sideways, check the picture, then press Connect.');
+    document.querySelector('.hint').textContent = 'If the phone locks or you open another app, the picture stops until you come back.';
+    $('flip').addEventListener('click', async function () {
+      facing = facing === 'environment' ? 'user' : 'environment';
+      await capture('video');
+      await listDevices();
+      applyTracks();
+    });
+    document.addEventListener('visibilitychange', wakeUp);
   }
 
   /* ---------- controls ---------- */
@@ -371,6 +420,7 @@
     status('Ask the host to send you the invite link again, and open the whole link.', true);
     return;
   }
+  if (isCamera) setUpCamera();
   clientId = guestId();
   setUpDevices();
 })();
