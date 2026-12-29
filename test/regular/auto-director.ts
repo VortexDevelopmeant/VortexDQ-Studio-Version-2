@@ -73,3 +73,54 @@ test('only picks shots that have a scene', t => {
   t.is(run(createDirectorState(), nothing, 200, ['game', 'camera']).shot, 'game');
   t.is(run(createDirectorState(), talk, 60, []).shot, null);
 });
+
+const screens = (a: number, b: number, talking = '') => ({
+  ...quiet,
+  screens: [
+    { id: 'a', motion: a, talking: talking === 'a' },
+    { id: 'b', motion: b, talking: talking === 'b' },
+  ],
+});
+
+test('goes to the screen of the guest where most is going on', t => {
+  const before = run(playing(), screens(0.05, 0.05), 20).state;
+  const busy = run(before, screens(0.05, 0.2), 12);
+  t.is(busy.shot, 'screen:b');
+  t.is(run(busy.state, screens(0.3, 0.05), 20).shot, 'screen:a');
+});
+
+test('shows the screen of a guest who talks, and goes back for action in the game', t => {
+  const talking = run(playing(), { ...screens(0.01, 0.01, 'a'), guestTalking: true }, 14);
+  t.is(talking.shot, 'screen:a');
+  t.is(run(talking.state, { ...screens(0.01, 0.01), gameLevel: -12 }, 14).shot, 'game');
+});
+
+test('everyone gets a turn while nothing stands out', t => {
+  const seen = new Set<string>();
+  let state = playing();
+  for (let i = 0; i < 90; i += 1) {
+    state = run(state, screens(0.02, 0.02), 1).state;
+    seen.add(state.shot);
+  }
+  t.deepEqual([...seen].sort(), ['game', 'screen:a', 'screen:b']);
+});
+
+test('an idle screen gets no turn next to a busy one', t => {
+  let now = playing();
+  for (let i = 0; i < 100; i += 1) {
+    now = run(now, screens(0.002, 0.2), 1).state;
+    t.not(now.shot, 'screen:a');
+  }
+});
+
+test('leaves at once when a guest stops sharing, and works with only guest screens', t => {
+  const on = run(playing(), screens(0.05, 0.3), 15).state;
+  t.is(on.shot, 'screen:b');
+  t.is(run({ ...on, held: 0 }, quiet, 1).shot, 'game');
+  t.is(run(createDirectorState(), screens(0.1, 0), 5, []).shot, 'screen:a');
+});
+
+test('two busy screens do not flicker', t => {
+  const { cuts } = run(playing(), i => screens(0.1 + (i % 7) / 50, 0.1 + (i % 5) / 40), 120);
+  t.true(cuts <= 8, String(cuts));
+});

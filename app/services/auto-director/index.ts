@@ -10,7 +10,15 @@ import { SourcesService } from 'services/sources';
 import { StreamAlertsService } from 'services/stream-alerts';
 import { TransitionsService } from 'services/transitions';
 import { WindowsService } from 'services/windows';
-import { createDirectorState, nextDirectorState, SAMPLES_PER_SECOND, TShot } from './policy';
+import { VideoSettingsService } from 'services/settings-v2';
+import {
+  createDirectorState,
+  nextDirectorState,
+  SAMPLES_PER_SECOND,
+  screenShot,
+  TSceneShot,
+  TShot,
+} from './policy';
 
 const SETTINGS_STORAGE = 'VortexdqStudioAutoDirector';
 /** Above this someone is talking, in dB. Breathing and keyboards are mostly below it. */
@@ -26,6 +34,8 @@ export interface IDirectorSettings {
   camera: string;
   guests: string;
   away: string;
+  /** Whether to show the screens of guests who share theirs */
+  screens: boolean;
   /** Shortest time between cuts, in seconds */
   minShot: number;
 }
@@ -39,6 +49,7 @@ class AutoDirectorState extends RealmObject {
   camera: string;
   guests: string;
   away: string;
+  screens: boolean;
   minShot: number;
 
   static schema: ObjectSchema = {
@@ -51,6 +62,7 @@ class AutoDirectorState extends RealmObject {
       camera: { type: 'string', default: '' },
       guests: { type: 'string', default: '' },
       away: { type: 'string', default: '' },
+      screens: { type: 'bool', default: true },
       minShot: { type: 'int', default: 8 },
     },
   };
@@ -60,7 +72,11 @@ AutoDirectorState.register();
 
 /**
  * Switches scenes during the show: the game while something happens, the streamer or guests while
- * they talk, and a break scene when nobody is there.
+ * they talk, the screen of the guest where most is going on, and a break scene when nobody is there.
+ *
+ * Guests' own browsers measure how much moves on their screens, and only send that number.
+ * Their screens go in a scene of their own: the one that matters fills it, the others are small at
+ * the bottom, which also keeps everyone audible.
  *
  * It listens to how loud the microphone, the guests and the computer are, and how busy chat is.
  * Everything happens on this computer. The rules are in `policy.ts`. An AI agent can direct
@@ -76,6 +92,7 @@ export class AutoDirectorService extends Service {
   @Inject() private transitionsService: TransitionsService;
   @Inject() private liveCamerasService: LiveCamerasService;
   @Inject() private windowsService: WindowsService;
+  @Inject() private videoSettingsService: VideoSettingsService;
 
   state = AutoDirectorState.inject();
 
@@ -110,10 +127,10 @@ export class AutoDirectorService extends Service {
 
   updateSettings(patch: Partial<IDirectorSettings>) {
     this.setState(patch);
-    const { game, camera, guests, away, minShot } = this.state;
+    const { game, camera, guests, away, screens, minShot } = this.state;
     localStorage.setItem(
       SETTINGS_STORAGE,
-      JSON.stringify({ game, camera, guests, away, minShot, ...patch }),
+      JSON.stringify({ game, camera, guests, away, screens, minShot, ...patch }),
     );
   }
 
@@ -130,7 +147,7 @@ export class AutoDirectorService extends Service {
     const { game, camera, guests, away } = this.state;
     return Object.entries({ game, camera, guests, away }).filter(
       ([, sceneId]) => sceneId && this.scenesService.views.getScene(sceneId),
-    ) as [TShot, string][];
+    ) as [TSceneShot, string][];
   }
 
   private currentShot(): TShot | null {
@@ -158,15 +175,59 @@ export class AutoDirectorService extends Service {
     });
     if (this.director.shot === shot) return;
 
-    const sceneId = shots.find(([name]) => name === this.director.shot)?.[1];
     this.setState({ shot: this.director.shot });
-    if (!sceneId || sceneId === this.scenesService.views.activeSceneId) return;
     this.switching = true;
     try {
-      this.scenesService.makeSceneActive(sceneId);
+      const sceneId =
+        shots.find(([name]) => name === this.director.shot)?.[1] ??
+        this.arrangeScreens(this.director.shot);
+      if (sceneId && sceneId !== this.scenesService.views.activeSceneId) {
+        this.scenesService.makeSceneActive(sceneId);
+      }
     } finally {
       this.switching = false;
     }
+  }
+
+  /** Fills the scene for guest screens with this one. @returns the ID of the scene */
+  private arrangeScreens(shot: TShot): string {
+    const main = this.guestCamService.screens.find(({ id }) => screenShot(id) === shot);
+    if (!main) return '';
+
+    const { views } = this.scenesService;
+    const name = $t('Guest screens');
+    const scene =
+      views.scenes.find(item => item.name === name) ?? this.scenesService.createScene(name);
+    const { baseWidth, baseHeight } = this.videoSettingsService.baseResolutions.horizontal;
+    const sourceIds = this.guestCamService.state.guests
+      .filter(({ visible, sourceId }) => visible && sourceId)
+      .map(({ sourceId }) => sourceId);
+
+    let small = 0;
+    sourceIds.forEach(sourceId => {
+      const item =
+        scene.getItems().find(other => other.sourceId === sourceId) ?? scene.addSource(sourceId);
+      const { width, height } = item.getSource();
+      const isMain = sourceId === main.sourceId;
+      const scale =
+        (isMain ? 1 : 0.18) * Math.min(baseWidth / (width || 1280), baseHeight / (height || 720));
+      const size = { x: (width || 1280) * scale, y: (height || 720) * scale };
+      const margin = baseWidth * 0.012;
+      item.setTransform({
+        scale: { x: scale, y: scale },
+        position: isMain
+          ? { x: (baseWidth - size.x) / 2, y: (baseHeight - size.y) / 2 }
+          : { x: margin + (size.x + margin) * small, y: baseHeight - size.y - margin },
+      });
+      if (!isMain) small += 1;
+    });
+
+    // Behind the others, and behind anything the streamer put in this scene
+    const nodes = scene.getNodes();
+    const last = nodes[nodes.length - 1];
+    const mainItem = scene.getItems().find(item => item.sourceId === main.sourceId);
+    if (last.id !== mainItem.id) mainItem.placeAfter(last.id);
+    return scene.id;
   }
 
   private listen() {
@@ -189,6 +250,13 @@ export class AutoDirectorService extends Service {
       guestTalking: guests > VOICE,
       gameLevel: computer,
       chatBurst: this.isChatBursting(),
+      screens: this.state.screens
+        ? this.guestCamService.screens.map(({ id, sourceId, motion }) => ({
+            id,
+            motion,
+            talking: (this.audioService.levels.get(sourceId) ?? -100) > VOICE,
+          }))
+        : [],
     };
   }
 

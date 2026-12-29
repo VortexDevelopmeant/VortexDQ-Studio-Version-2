@@ -184,7 +184,6 @@
   "Waiting, because you picked a scene yourself": "Waiting, because you picked a scene yourself",
   "Showing: %{shot}": "Showing: %{shot}",
   "On": "On",
-  "Pick at least two scenes to turn it on.": "Pick at least two scenes to turn it on.",
   "If you switch scenes yourself, it leaves them alone for 30 seconds.": "If you switch scenes yourself, it leaves them alone for 30 seconds.",
   "The auto director switches scenes for you. It listens to your microphone, your guests, the game and how busy chat is. Everything stays on this computer.": "The auto director switches scenes for you. It listens to your microphone, your guests, the game and how busy chat is. Everything stays on this computer.",
   "Do not use": "Do not use",
@@ -213,5 +212,10 @@
   "Your stream now continues on your other device.": "Your stream now continues on your other device.",
   "Connect YouTube, Kick or Twitch first, so your stream has a place to go.": "Connect YouTube, Kick or Twitch first, so your stream has a place to go.",
   "Unfriend %{name}?": "Unfriend %{name}?",
-  "Unfriend": "Unfriend"
+  "Unfriend": "Unfriend",
+  "Guest screens": "Guest screens",
+  "Show guests' screens": "Show guests' screens",
+  "Showing: a guest's screen": "Showing: a guest's screen",
+  "Pick your scenes to turn it on.": "Pick your scenes to turn it on.",
+  "Watches the screens of guests who share theirs, and shows the one where most is going on. Guests have to be on the stream.": "Watches the screens of guests who share theirs, and shows the one where most is going on. Guests have to be on the stream."
 }

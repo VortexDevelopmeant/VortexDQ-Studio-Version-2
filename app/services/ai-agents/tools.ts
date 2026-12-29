@@ -399,14 +399,19 @@ export class AgentTools {
         camera: { type: 'string', description: 'Scene for when the streamer talks' },
         guests: { type: 'string', description: 'Scene for when guests talk' },
         away: { type: 'string', description: 'Scene for when nobody is there' },
+        guest_screens: {
+          type: 'boolean',
+          description: 'Whether to cut to the shared screens of guests',
+        },
         shortest_shot: { type: 'number', description: 'Seconds between cuts, 3 to 60' },
       },
-      run: ({ on, shortest_shot, ...shots }) => {
+      run: ({ on, shortest_shot, guest_screens, ...shots }) => {
         const scenes = Object.fromEntries(
           Object.entries(shots).map(([shot, name]) => [shot, name && this.scene(String(name)).id]),
         );
         this.autoDirectorService.updateSettings({
           ...scenes,
+          ...(guest_screens !== undefined && { screens: guest_screens === true }),
           ...(shortest_shot && { minShot: Math.round(Math.min(60, Math.max(3, shortest_shot))) }),
         });
         if (on !== undefined) this.autoDirectorService.setEnabled(on);
