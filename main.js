@@ -94,6 +94,7 @@ const {
   DOWNLOAD_URL: VC_RUNTIME_DOWNLOAD_URL,
 } = require('./app/util/vc-runtime-check');
 const { offerUpdate, removeOldApp } = require('./app/util/app-updater');
+const { createCrashHandler } = require('./app/util/crash-report');
 const uuid = require('uuid/v4');
 const semver = require('semver');
 const windowStateKeeper = require('electron-window-state');
@@ -284,6 +285,31 @@ let allowMainWindowClose = false;
 let shutdownStarted = false;
 let shutdownCoordinator;
 
+const askAboutCrash = createCrashHandler({
+  version: pjson.version,
+  log: message => console.log(message),
+  readLog: () => fs.readFileSync(logFile, 'utf8'),
+  ask: options => {
+    // The windows no longer work, and would cover the question
+    BrowserWindow.getAllWindows().forEach(window => {
+      if (!window.isDestroyed()) window.hide();
+    });
+    return dialog.showMessageBox(options);
+  },
+  close: restart => {
+    if (restart) app.relaunch();
+    app.exit(1);
+  },
+});
+
+function handleCrash(reason) {
+  // Parts of the app that end while it closes are no crash
+  if (!shutdownStarted) askAboutCrash(reason);
+}
+
+// The worker window notices when the video engine, a separate program, is gone
+ipcMain.on('video-engine-gone', () => handleCrash('The video engine (obs64) stopped'));
+
 global.indexUrl = `file://${__dirname}/index.html`;
 
 function logElectronEvent(level, eventName, details) {
@@ -341,6 +367,13 @@ app.on('web-contents-created', (event, contents) => {
       exitCode: details.exitCode,
     });
     identity.rendererPid = null;
+
+    const isEssential = [workerWindow, mainWindow].some(
+      window => window && !window.isDestroyed() && window.webContents === contents,
+    );
+    if (isEssential && details.reason !== 'clean-exit') {
+      handleCrash(`The ${identity.windowId} window stopped (${details.reason}, ${details.exitCode})`);
+    }
   });
   contents.on('unresponsive', () => {
     updateIdentity();
@@ -367,15 +400,6 @@ app.on('child-process-gone', (event, details) => {
 function forceShutdown(reason) {
   console.warn(`[Shutdown] Force exiting application: ${reason}`);
   allowMainWindowClose = true;
-
-  try {
-    const crashHandler = require('crash-handler');
-    if (typeof crashHandler.markShutdownIntent === 'function') {
-      crashHandler.markShutdownIntent(process.pid);
-    }
-  } catch (e) {
-    console.warn('[Shutdown] Failed to mark shutdown intent', e);
-  }
 
   BrowserWindow.getAllWindows().forEach(window => {
     if (!window.isDestroyed()) window.destroy();
@@ -499,10 +523,6 @@ async function startApp() {
     return;
   }
 
-  const crashHandler = require('crash-handler');
-  const isDevMode = process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test';
-  const crashHandlerLogPath = app.getPath('userData');
-
   shutdownCoordinator = createShutdownCoordinator({
     logger: console,
     onForceShutdown: forceShutdown,
@@ -520,23 +540,6 @@ async function startApp() {
   }
 
   await bundleUpdater(__dirname);
-
-  crashHandler.startCrashHandler(
-    app.getAppPath(),
-    process.env.SLOBS_VERSION,
-    isDevMode.toString(),
-    crashHandlerLogPath,
-    process.env.IPC_UUID,
-  );
-  crashHandler.registerProcess(pid, false);
-
-  ipcMain.on('register-in-crash-handler', (event, arg) => {
-    crashHandler.registerProcess(arg.pid, arg.critical);
-  });
-
-  ipcMain.on('unregister-in-crash-handler', (event, arg) => {
-    crashHandler.unregisterProcess(arg.pid);
-  });
 
   remote.initialize();
 
@@ -557,23 +560,9 @@ async function startApp() {
     event.returnValue = require(moduleName);
   });
 
-  const Raven = require('raven');
-
-  function handleFinishedReport() {
-    dialog.showErrorBox(
-      'Something Went Wrong',
-      'An unexpected error occured and VortexDQ Studio must be shut down.\n' +
-        'Please restart the application.',
-    );
-
-    app.exit();
-  }
-
   if (pjson.env === 'production') {
-    Raven.config(pjson.sentryFrontendDSN, {
-      release: process.env.SLOBS_VERSION,
-    }).install((err, initialErr, eventId) => {
-      handleFinishedReport();
+    process.on('uncaughtException', error => {
+      handleCrash(`The main process failed: ${error.stack || error}`);
     });
 
     const submitURL = process.env.SLOBS_PREVIEW

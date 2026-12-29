@@ -61,6 +61,11 @@ export const errorTypes = {
       return $t('Multistreaming is full right now. Try again later, or pick one destination.');
     },
   },
+  MULTISTREAM_NOT_LIVE: {
+    get message() {
+      return $t('The stream on your other device has ended. Go live here as usual.');
+    },
+  },
   MULTISTREAM_DAILY_LIMIT: {
     get message() {
       return $t(

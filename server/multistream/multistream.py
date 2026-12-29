@@ -3,9 +3,15 @@
 Studio sends one stream to the media server (MediaMTX). This service copies it to every platform
 the user picked. MediaMTX and its settings are not changed.
 
-  POST   /v1/multistream/sessions   {display, targets: [{name, url}]}   account token
+  POST   /v1/multistream/sessions   {display, targets: [{name, url, platform}], shift}  account token
+  POST   /v1/multistream/switch     take over the stream of another device  account token
+  GET    /v1/multistream/live       whether there is one to take over        account token
   GET    /v1/multistream/session    state of the stream and each target  session token
   DELETE /v1/multistream/session                                        session token
+
+Stream Shift: a stream that was started with `shift` can move to another device of the same account.
+The new device gets a session with the same targets. The old one keeps streaming until the picture
+of the new one arrives.
 
 The target addresses contain stream keys. They are only kept in memory, are gone when the session
 ends, and are never logged.
@@ -97,7 +103,10 @@ def check_target(target):
         raise Refused(400, "invalid_target", f"The address or stream key of {name} is not valid.")
     if not any(host == allowed or host.endswith("." + allowed) for allowed in ALLOWED_HOSTS):
         raise Refused(400, "unknown_platform", f"Multistreaming to {name} is not supported.")
-    return Target(name, url)
+    platform = target.get("platform")
+    if not isinstance(platform, str) or not re.fullmatch(r"[a-z]{1,20}", platform):
+        platform = "relay"
+    return Target(name, url, platform)
 
 
 def call(url, body=None, headers=None, timeout=5):
@@ -151,8 +160,8 @@ PUSH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "push.py")
 
 
 class Target:
-    def __init__(self, name, url):
-        self.name, self.url = name, url
+    def __init__(self, name, url, platform="relay"):
+        self.name, self.url, self.platform = name, url, platform
         self.state = "waiting"  # waiting, connecting, live, retrying, failed
         self.process = None
         self.reason = ""  # why it failed: unreachable, certificate or refused
@@ -212,10 +221,12 @@ class Target:
 
 
 class Session:
-    def __init__(self, room, display, path, read_token, targets):
+    def __init__(self, room, display, path, read_token, targets, shift=False, previous=None):
         self.room, self.display, self.path = room, display, path
         self.source = f"{MEDIA_RTMP}/{path}?user=multistream&pass={read_token}"
         self.targets = targets
+        self.shift = shift
+        self.previous = previous  # the session this one takes over from
         self.state, self.reason = "waiting", ""
         self.created = self.seen = time.monotonic()
         self.received = None
@@ -228,6 +239,7 @@ class Session:
             target.stop()
             target.url = ""
         self.source = ""
+        self.previous = None
         self.state, self.reason, self.seen = "ended", reason, time.monotonic()
         log(f"session {self.path} ended: {reason}")
 
@@ -244,6 +256,7 @@ class Multistream:
         self.lock = threading.RLock()
         self.sessions = {}  # hash of the session token -> session
         self.usage = Usage()
+        self.rooms = {}  # hash of an account token -> (until, room)
         self.last_tick = time.monotonic()
 
     def active(self):
@@ -260,9 +273,73 @@ class Multistream:
             )
         targets = [check_target(target) for target in targets]
 
+        room, path, publish, read = self.credentials(authorization, address)
+        with self.lock:
+            # A new stream replaces the previous one, for example after Studio crashed
+            old = [s for s in self.active() if s.room == room and s.display == display]
+            self.check_limits(room, old, len(targets))
+            for session in old:
+                session.end("replaced")
+            return self.open(
+                Session(room, display, path, read, targets, body.get("shift") is True), publish
+            )
+
+    def switch(self, authorization, address):
+        """Starts taking over the stream of another device"""
+        room, path, publish, read = self.credentials(authorization, address)
+        with self.lock:
+            live = self.shiftable(room)
+            if not live:
+                raise Refused(404, "not_live", "There is no stream to switch to this device.")
+            # Someone who tries again, or a third device
+            for session in self.active():
+                if session.previous is live:
+                    session.end("replaced")
+            self.check_limits(room, [live], len(live.targets))
+            targets = [Target(t.name, t.url, t.platform) for t in live.targets]
+            return self.open(
+                Session(room, live.display, path, read, targets, True, live), publish
+            )
+
+    def live(self, authorization, address):
+        key = digest(authorization)
+        now = time.monotonic()
+        with self.lock:
+            self.rooms = {k: v for k, v in self.rooms.items() if v[0] > now}
+            known = self.rooms.get(key)
+        if known:
+            room = known[1]
+        else:
+            room = self.credentials(authorization, address)[0]
+            with self.lock:
+                self.rooms[key] = (now + 300, room)
+        with self.lock:
+            session = self.shiftable(room)
+            targets = session.targets if session else []
+            return {
+                "isLive": bool(session),
+                "targets": [{"name": t.name, "platform": t.platform} for t in targets],
+            }
+
+    def shiftable(self, room):
+        return next(
+            (s for s in self.active() if s.room == room and s.shift and s.state == "live"), None
+        )
+
+    def check_limits(self, room, old, count):
+        if self.usage.is_used_up(room):
+            raise Refused(
+                429, "daily_limit", "You have used up multistreaming for today. Try again tomorrow."
+            )
+        # One that takes over does not add targets, it gets those of the other
+        others = [s for s in self.active() if s not in old and not s.previous]
+        if sum(len(s.targets) for s in others) + count > MAX_TOTAL_TARGETS:
+            raise Refused(503, "busy", "Multistreaming is full right now. Try again later.")
+
+    def credentials(self, authorization, address):
+        """Checks who this is, and gets tokens that are only valid for one stream"""
         name = "ms" + secrets.token_hex(6)
         try:
-            # Checks who this is, and gives tokens that are only valid for this one stream
             answer = call(
                 ACCOUNTS + "/v1/media/credentials",
                 {"streams": [{"name": name, "action": a} for a in ("publish", "read")]},
@@ -274,29 +351,17 @@ class Multistream:
             raise Refused(503, "unavailable", "Multistreaming is not available right now.") from None
         except (OSError, ValueError):
             raise Refused(503, "unavailable", "Multistreaming is not available right now.") from None
-        room = answer["room"]
         publish, read = answer["credentials"]
-        path = publish["name"]
+        return answer["room"], publish["name"], publish["token"], read["token"]
 
-        with self.lock:
-            # A new stream replaces the previous one, for example after Studio crashed
-            old = [s for s in self.active() if s.room == room and s.display == display]
-            others = [s for s in self.active() if s not in old]
-            if self.usage.is_used_up(room):
-                raise Refused(
-                    429, "daily_limit", "You have used up multistreaming for today. Try again tomorrow."
-                )
-            if sum(len(s.targets) for s in others) + len(targets) > MAX_TOTAL_TARGETS:
-                raise Refused(503, "busy", "Multistreaming is full right now. Try again later.")
-            for session in old:
-                session.end("replaced")
-            token = secrets.token_urlsafe(32)
-            self.sessions[digest(token)] = Session(room, display, path, read["token"], targets)
-        log(f"session {path} created with {len(targets)} targets")
+    def open(self, session, publish_token):
+        token = secrets.token_urlsafe(32)
+        self.sessions[digest(token)] = session
+        log(f"session {session.path} created with {len(session.targets)} targets")
         return {
             "token": token,
             "server": PUBLIC_RTMP,
-            "key": f"{path}?user=studio&pass={publish['token']}",
+            "key": f"{session.path}?user=studio&pass={publish_token}",
             "maxKbps": MAX_KBPS,
         }
 
@@ -343,6 +408,10 @@ class Multistream:
                 session.end("stopped")
             return None
 
+        if session.previous:
+            # The picture of the new device is here, so the platforms can get that one
+            session.previous.end("moved")
+            session.previous = None
         session.state, session.seen = "live", now
         received = path.get("bytesReceived", 0)
         if session.received is not None and received >= session.received:
@@ -419,6 +488,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         def action():
+            address = self.headers.get("X-Forwarded-For", "127.0.0.1")
+            if self.path == "/v1/multistream/switch":
+                return 201, self.service.switch("Bearer " + self.bearer(), address)
             if self.path != "/v1/multistream/sessions":
                 raise Refused(404, "not_found", "Not found.")
             token = self.bearer()
@@ -428,7 +500,6 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length))
             if not isinstance(body, dict):
                 raise Refused(400, "invalid_request", "The request is not valid.")
-            address = self.headers.get("X-Forwarded-For", "127.0.0.1")
             return 201, self.service.create("Bearer " + token, address, body)
 
         self.handle_request(action)
@@ -437,6 +508,9 @@ class Handler(BaseHTTPRequestHandler):
         def action():
             if self.path == "/healthz":
                 return 200, {"status": "ok"}
+            if self.path == "/v1/multistream/live":
+                address = self.headers.get("X-Forwarded-For", "127.0.0.1")
+                return 200, self.service.live("Bearer " + self.bearer(), address)
             if self.path != "/v1/multistream/session":
                 raise Refused(404, "not_found", "Not found.")
             with self.service.lock:

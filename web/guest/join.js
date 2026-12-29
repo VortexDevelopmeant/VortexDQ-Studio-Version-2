@@ -151,6 +151,58 @@
     else if (problems[1]) status('No microphone could be opened. You can still join, but nobody will hear you.', true);
   }
 
+  /* ---------- how much happens on the shared screen ---------- */
+
+  // The host's auto director shows the screen where most is going on. It only gets a number, the
+  // comparing is done here.
+  var ACTIVITY_WIDTH = 32, ACTIVITY_HEIGHT = 18;
+  var small = document.createElement('canvas');
+  small.width = ACTIVITY_WIDTH; small.height = ACTIVITY_HEIGHT;
+  var smallContext = small.getContext('2d', { willReadFrequently: true });
+  var lastPicture = null, lastTrack = null, motion = 0, measuring = false;
+
+  async function takePicture(track) {
+    // Also works while this page is in the background, which it is for someone who plays a game
+    if (window.ImageCapture) {
+      var frame = await new ImageCapture(track).grabFrame();
+      smallContext.drawImage(frame, 0, 0, ACTIVITY_WIDTH, ACTIVITY_HEIGHT);
+      frame.close();
+    } else {
+      smallContext.drawImage($('preview'), 0, 0, ACTIVITY_WIDTH, ACTIVITY_HEIGHT);
+    }
+    return smallContext.getImageData(0, 0, ACTIVITY_WIDTH, ACTIVITY_HEIGHT).data;
+  }
+
+  async function measure() {
+    var track = local.screen;
+    if (measuring || !track || state !== 'live') return;
+    measuring = true;
+    try {
+      // A screen that stands still may not give a frame at all
+      var picture = await Promise.race([
+        takePicture(track),
+        new Promise(function (resolve) { setTimeout(resolve, 900, null); }),
+      ]);
+      var now = 0;
+      if (picture && lastPicture && lastTrack === track) {
+        for (var i = 0; i < picture.length; i += 4) {
+          now += Math.abs(picture[i] - lastPicture[i]) + Math.abs(picture[i + 1] - lastPicture[i + 1]) + Math.abs(picture[i + 2] - lastPicture[i + 2]);
+        }
+        now /= (picture.length / 4) * 765;
+      }
+      if (picture) lastPicture = picture;
+      lastTrack = track;
+      motion = motion * 0.4 + now * 0.6;
+    } catch (error) { motion = 0; }
+    measuring = false;
+  }
+
+  setInterval(measure, 1000);
+  setInterval(function () {
+    if (state !== 'live' || isCamera) return;
+    send({ event: 'guest_activity', screen: !!local.screen, motion: local.screen ? Math.round(motion * 1000) / 1000 : 0 });
+  }, 2000);
+
   /* ---------- relay ---------- */
 
   function send(data) {

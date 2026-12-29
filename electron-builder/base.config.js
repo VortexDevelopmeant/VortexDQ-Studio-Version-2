@@ -38,6 +38,7 @@ const base = {
     'app/util/shutdown-coordinator.js',
     'app/util/vc-runtime-check.js',
     'app/util/app-updater.js',
+    'app/util/crash-report.js',
     'media/images/game-capture',
     'updater/build/bootstrap.js',
     'updater/build/bundle-updater.js',
@@ -60,7 +61,7 @@ const base = {
   // Go rebuilder it replaced, and there is nothing here for it to usefully do:
   //   - every native module we ship is N-API, so it is ABI-stable across the Node 20 -> 24
   //     jump and needs no rebuild for Electron 43;
-  //   - the Streamlabs-owned modules (obs-studio-node, crash-handler, font-manager,
+  //   - the Streamlabs-owned modules (obs-studio-node, font-manager,
   //     node-libuiohook, node-fontinfo, game_overlay, color-picker) arrive as prebuilt
   //     tarballs with no binding.gyp and cannot be built on a release machine anyway;
   //   - realm's binding.gyp is an empty `{}` stub that only exists to signal "prebuilt" to

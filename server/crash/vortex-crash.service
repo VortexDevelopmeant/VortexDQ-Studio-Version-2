@@ -1,0 +1,45 @@
+[Unit]
+Description=VortexDQ Studio crash reports (127.0.0.1:5081)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=vxcrash
+Group=vxcrash
+StateDirectory=vortex-crash
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -I -B /opt/vortex-crash/crash.py
+Restart=always
+RestartSec=2
+TimeoutStopSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+UMask=0077
+# Reports can hold something private
+MemorySwapMax=0
+LimitCORE=0
+MemoryMax=256M
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target

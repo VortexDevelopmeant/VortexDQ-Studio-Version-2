@@ -372,7 +372,7 @@ export class StreamInfoView<T extends Object> extends ViewHandler<T> {
       (this.protectedModeEnabled &&
         this.userView.isPrime &&
         this.settings.streamShift &&
-        this.enabledPlatforms.length > 0) ||
+        (this.enabledPlatforms.length > 0 || this.restreamView.hasStreamShiftTargets)) ||
       false
     );
   }

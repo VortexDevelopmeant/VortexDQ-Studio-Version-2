@@ -90,7 +90,7 @@ export class PlatformAuthService extends Service {
     }
 
     // Clicking again starts over, in case the browser tab was closed
-    this.pending?.cancel();
+    await this.pending?.cancel();
 
     const site = this.getSite(platform);
     const { verifier, challenge } = createPkcePair();

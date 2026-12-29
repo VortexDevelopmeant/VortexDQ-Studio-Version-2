@@ -13,7 +13,9 @@ const NONE = 'none';
 /** Which scene the auto director uses for what */
 export default function AutoDirector() {
   const { AutoDirectorService, ScenesService } = Services;
-  const { enabled, paused, shot, minShot, ...scenes } = useRealmObject(AutoDirectorService.state);
+  const { enabled, paused, shot, minShot, screens, ...scenes } = useRealmObject(
+    AutoDirectorService.state,
+  );
   const options = useVuex(() =>
     ScenesService.views.scenes.map(scene => ({ label: scene.name, value: scene.id })),
   );
@@ -25,10 +27,12 @@ export default function AutoDirector() {
     { id: 'away', label: $t('Break'), hint: $t('After a minute and a half of silence') },
   ] as const;
   const picked = shots.filter(({ id }) => scenes[id]).length;
+  const isReady = picked >= (screens ? 1 : 2);
   const current = shots.find(({ id }) => id === shot);
 
   let status = $t('Off');
   if (enabled && paused) status = $t('Waiting, because you picked a scene yourself');
+  else if (enabled && shot.startsWith('screen:')) status = $t("Showing: a guest's screen");
   else if (enabled) status = current ? $t('Showing: %{shot}', { shot: current.label }) : $t('On');
 
   return (
@@ -37,14 +41,14 @@ export default function AutoDirector() {
         <div className={styles.grow}>
           <strong>{status}</strong>
           <p>
-            {picked < 2
-              ? $t('Pick at least two scenes to turn it on.')
+            {!isReady
+              ? $t('Pick your scenes to turn it on.')
               : $t('If you switch scenes yourself, it leaves them alone for 30 seconds.')}
           </p>
         </div>
         <SwitchInput
           value={enabled}
-          disabled={!enabled && picked < 2}
+          disabled={!enabled && !isReady}
           onChange={(value: boolean) => AutoDirectorService.actions.setEnabled(value)}
           name="auto-director"
           nomargin
@@ -58,6 +62,17 @@ export default function AutoDirector() {
       </p>
 
       <Form layout="vertical">
+        <SwitchInput
+          label={$t("Show guests' screens")}
+          extra={$t(
+            'Watches the screens of guests who share theirs, and shows the one where most is going on. Guests have to be on the stream.',
+          )}
+          value={screens}
+          onChange={(value: boolean) =>
+            AutoDirectorService.actions.updateSettings({ screens: value })
+          }
+          name="guest-screens"
+        />
         {shots.map(({ id, label, hint }) => (
           <ListInput
             key={id}

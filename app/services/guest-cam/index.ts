@@ -28,6 +28,8 @@ const CREDENTIALS_MAX_AGE = 6 * 60 * 60 * 1000;
 /** Guest names come from the guest, so they are cut off before they are shown anywhere */
 const MAX_NAME_LENGTH = 80;
 const MAX_WAITING_GUESTS = 20;
+/** Guests report every two seconds */
+const ACTIVITY_MAX_AGE = 8 * 1000;
 
 /** waiting: asked to join. connecting: let in, no picture yet. live: sending. */
 export type TGuestStatus = 'waiting' | 'connecting' | 'live' | 'offline';
@@ -53,6 +55,12 @@ interface IStreamCredentials {
   publishToken: string;
   readToken: string;
   issuedAt: number;
+}
+
+interface IGuestActivity {
+  screen: boolean;
+  motion: number;
+  receivedAt: number;
 }
 
 interface IGuestConnection extends IGuest {
@@ -155,6 +163,9 @@ export class GuestCamService extends Service {
   /** Links for the host's own phones */
   private cameraInvites = new Set<string>();
   private pictureLevel = 0;
+
+  /** What guests' browsers say about the picture they send */
+  private activity = new Map<string, IGuestActivity>();
 
   private microphone: HostMicrophone | null = null;
   private micCredentials: IStreamCredentials | null = null;
@@ -380,7 +391,30 @@ export class GuestCamService extends Service {
       this.sendFeeds();
     } else if (data.event === 'guest_status' && guest.credentials) {
       this.updateGuest(guest, { status: data.state === 'live' ? 'live' : 'offline' });
+    } else if (data.event === 'guest_activity' && guest.credentials) {
+      const motion = Number(data.motion);
+      this.activity.set(from, {
+        screen: data.screen === true,
+        motion: motion > 0 ? Math.min(1, motion) : 0,
+        receivedAt: Date.now(),
+      });
     }
+  }
+
+  /** Guests on the stream who share their screen, and how much happens there */
+  get screens() {
+    return this.state.guests
+      .filter(({ id, visible, status, sourceId }) => {
+        const activity = this.activity.get(id);
+        return (
+          visible &&
+          sourceId &&
+          status === 'live' &&
+          activity?.screen &&
+          Date.now() - activity.receivedAt < ACTIVITY_MAX_AGE
+        );
+      })
+      .map(({ id, sourceId }) => ({ id, sourceId, motion: this.activity.get(id).motion }));
   }
 
   private async handleRequest(from: string, data: Dictionary<any>) {
@@ -649,6 +683,7 @@ export class GuestCamService extends Service {
   private forgetGuest(guest: IGuestConnection) {
     this.markAsRead(guest);
     this.guests.delete(guest.id);
+    this.activity.delete(guest.id);
 
     const source = this.sourcesService.views.getSource(guest.sourceId);
     if (source) {

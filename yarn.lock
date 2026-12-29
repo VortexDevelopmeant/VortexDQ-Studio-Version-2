@@ -6549,13 +6549,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"crash-handler@https://slobs-crash-handler.s3-us-west-2.amazonaws.com/crash-handler-0.0.0.tar.gz":
-  version: 0.0.1
-  resolution: "crash-handler@https://slobs-crash-handler.s3-us-west-2.amazonaws.com/crash-handler-0.0.0.tar.gz"
-  checksum: 12410ed1d0fa711664e4e90ef7cf1e701cb557a85e6b88489ae063336b8f1aaee902259847538c299754a8aa645c02584f76e94a97b8a42391cf92d59d954c6b
-  languageName: node
-  linkType: hard
-
 "crc-32@npm:^1.2.0":
   version: 1.2.2
   resolution: "crc-32@npm:1.2.2"
@@ -16841,7 +16834,6 @@ __metadata:
     cli-table: 0.3.1
     codemirror: 5.63.1
     color-picker: "https://obs-studio-deployment.s3-us-west-2.amazonaws.com/color-picker-0.0.0.tar.gz"
-    crash-handler: "https://slobs-crash-handler.s3-us-west-2.amazonaws.com/crash-handler-0.0.0.tar.gz"
     cross-env: 7.0.3
     css-element-queries: 1.2.3
     css-loader: 2.1.1

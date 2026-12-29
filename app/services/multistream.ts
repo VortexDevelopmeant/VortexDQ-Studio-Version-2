@@ -4,6 +4,7 @@ import {
   StreamingService,
   VortexdqAccountService,
 } from 'app-services';
+import { Subject } from 'rxjs';
 import { Inject, Service } from 'services/core';
 import { $t } from 'services/i18n';
 import { ENotificationType } from 'services/notifications';
@@ -21,9 +22,15 @@ export interface IMultistreamTarget {
   name: string;
   /** Holds the stream key */
   url: string;
+  platform: string;
 }
 
-interface IMultistreamSession {
+export interface IRemoteStream {
+  isLive: boolean;
+  targets: { name: string; platform: string }[];
+}
+
+export interface IMultistreamSession {
   token: string;
   server: string;
   key: string;
@@ -47,6 +54,7 @@ const ERROR_TYPES: Dictionary<TStreamErrorType> = {
   too_many_targets: 'MULTISTREAM_TOO_MANY',
   unknown_platform: 'MULTISTREAM_UNKNOWN_PLATFORM',
   invalid_target: 'MULTISTREAM_INVALID_TARGET',
+  not_live: 'MULTISTREAM_NOT_LIVE',
 };
 
 /**
@@ -60,6 +68,9 @@ export class MultistreamService extends Service {
   @Inject() private jsonrpcService: JsonrpcService;
   @Inject() private streamingService: StreamingService;
 
+  /** Another device of this account took over the stream */
+  moved = new Subject<void>();
+
   private sessions: Partial<Record<TDisplayType, IMultistreamSession>> = {};
   /** Problems the user already knows about */
   private reported = new Set<string>();
@@ -72,15 +83,35 @@ export class MultistreamService extends Service {
     });
   }
 
-  /** @returns where OBS has to stream to */
-  async start(display: TDisplayType, targets: IMultistreamTarget[]): Promise<IMultistreamSession> {
+  /**
+   * @param shift whether another device of this account may take over the stream (Stream Shift)
+   * @returns where OBS has to stream to
+   */
+  start(display: TDisplayType, targets: IMultistreamTarget[], shift = false) {
+    return this.open(display, 'multistream/sessions', { display, targets, shift });
+  }
+
+  /** Takes over the stream of another device. The server already knows where that one goes. */
+  takeOver() {
+    return this.open('horizontal', 'multistream/switch', {});
+  }
+
+  /** Whether another device of this account is live with Stream Shift on */
+  async fetchRemoteStream(): Promise<IRemoteStream> {
+    return vortexdqApi<IRemoteStream>('multistream/live', {
+      token: await this.vortexdqAccountService.getAccessToken(),
+    });
+  }
+
+  private async open(
+    display: TDisplayType,
+    path: string,
+    json: object,
+  ): Promise<IMultistreamSession> {
     let session: IMultistreamSession;
     try {
       const token = await this.vortexdqAccountService.getAccessToken();
-      session = await vortexdqApi<IMultistreamSession>('multistream/sessions', {
-        token,
-        json: { display, targets },
-      });
+      session = await vortexdqApi<IMultistreamSession>(path, { token, json });
     } catch (e: unknown) {
       const error = e instanceof VortexdqApiError ? e : null;
       console.error('Could not start multistreaming', error?.status, error?.code);
@@ -125,6 +156,10 @@ export class MultistreamService extends Service {
 
     if (status.state === 'ended') {
       delete this.sessions[display];
+      if (status.reason === 'moved') {
+        this.moved.next();
+        return;
+      }
       this.warn(this.getEndMessage(status.reason));
       return;
     }
@@ -154,6 +189,8 @@ export class MultistreamService extends Service {
         );
       case 'daily_limit':
         return $t('Multistreaming stopped, because you have used it up for today.');
+      case 'replaced':
+        return $t('Your account went live on another device, so the stream here has ended.');
       case 'too_long':
         return $t('Multistreaming stopped after 12 hours. Go live again to continue.');
       default:

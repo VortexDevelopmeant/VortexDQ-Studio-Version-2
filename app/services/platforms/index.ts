@@ -11,6 +11,7 @@ import { TDisplayType } from 'services/settings-v2';
 import { $t } from 'services/i18n';
 import { KickService, IKickStartStreamOptions } from './kick';
 import { PatreonService, IPatreonStartStreamOptions } from './patreon';
+import { canLinkPlatform } from 'services/platform-auth/clients';
 import type { StreamError, TStreamErrorType } from 'services/streaming/stream-error';
 
 export type Tag = string;
@@ -313,7 +314,11 @@ export type TPlatform =
  * Platforms that can be linked. The others need a VortexDQ server to sign in through, which does
  * not exist yet. Streaming to them works with a stream key, as a custom ingest.
  */
-export const platformList: EPlatform[] = [EPlatform.Twitch, EPlatform.YouTube];
+export const platformList: EPlatform[] = [
+  EPlatform.Twitch,
+  EPlatform.YouTube,
+  EPlatform.Kick,
+].filter(canLinkPlatform);
 
 /**
  * Whether a platform can be a user's primary platform. Instagram and Patreon can be linked to

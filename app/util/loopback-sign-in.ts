@@ -17,7 +17,8 @@ export interface ILoopbackSignIn {
   redirectUri: string;
   /** Resolves to null when the sign-in is cancelled, declined or takes too long */
   code: Promise<string | null>;
-  cancel: () => void;
+  /** Resolves when the port is free again */
+  cancel: () => Promise<void>;
 }
 
 /**
@@ -58,20 +59,41 @@ export async function listenForSignIn(options: ILoopbackOptions = {}): Promise<I
     finish(received);
   });
 
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, '127.0.0.1', resolve);
-  });
+  await listen(server, port);
 
   const timer = window.setTimeout(() => finish(null), timeout);
   const cancel = () => {
     window.clearTimeout(timer);
     finish(null);
-    server.close();
+    return new Promise<void>(resolve => {
+      server.close(() => resolve());
+      // A browser keeps its connection open, which would hold on to the port. The page saying it
+      // worked may still be on its way.
+      window.setTimeout(() => server.closeAllConnections(), 500);
+    });
   };
 
   const usedPort = (server.address() as AddressInfo).port;
   return { state, code, cancel, redirectUri: `http://${host}:${usedPort}${path}` };
+}
+
+/** A port can be in use for a moment, for example by a sign-in that was just cancelled */
+async function listen(server: http.Server, port: number) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(port, '127.0.0.1', () => {
+          server.removeListener('error', reject);
+          resolve();
+        });
+      });
+      return;
+    } catch (e: unknown) {
+      if ((e as NodeJS.ErrnoException).code !== 'EADDRINUSE' || attempt === 10) throw e;
+      await new Promise(resolve => window.setTimeout(resolve, 300));
+    }
+  }
 }
 
 export function createPkcePair() {
