@@ -13,7 +13,6 @@
 #include <graphics/vec2.h>
 #include <graphics/vec4.h>
 #include <obs-module.h>
-#include <util/threading.h>
 
 #include "face-detector.hpp"
 #include "face-effect.hpp"
@@ -215,7 +214,6 @@ private:
 
     void work()
     {
-        os_set_thread_name("vortexdq face filters");
         std::vector<uint8_t> picture;
         while (true) {
             uint32_t w = 0;

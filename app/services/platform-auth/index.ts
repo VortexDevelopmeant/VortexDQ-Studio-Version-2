@@ -1,21 +1,27 @@
-import https from 'https';
 import path from 'path';
 import * as remote from '@electron/remote';
 import { AppService } from 'app-services';
 import { Inject, Service } from 'services/core';
 import type { IPlatformAuth } from 'services/platforms';
 import { readEncryptedFile, writeEncryptedFile } from 'util/encrypted-file';
+import { VORTEXDQ_SITE } from 'util/vortexdq-api';
 import { createPkcePair, ILoopbackSignIn, listenForSignIn } from 'util/loopback-sign-in';
 import {
   canLinkPlatform,
   GOOGLE_CLIENT_ID,
   GOOGLE_CLIENT_SECRET,
+  KICK_CLIENT_ID,
   TLinkablePlatform,
   TWITCH_CLIENT_ID,
 } from './clients';
+import { PlatformAuthError, requestJson } from './request';
+
+export { PlatformAuthError } from './request';
 
 /** The address registered with Twitch, which has to match exactly */
 const TWITCH_REDIRECT_PORT = 17593;
+/** The same for Kick */
+const KICK_REDIRECT_PORT = 17595;
 
 const TWITCH_SCOPES = [
   'channel:read:stream_key',
@@ -28,6 +34,15 @@ const TWITCH_SCOPES = [
   'moderator:read:followers',
   'channel:read:subscriptions',
   'bits:read',
+];
+
+const KICK_SCOPES = [
+  'user:read',
+  'channel:read',
+  'channel:write',
+  'streamkey:read',
+  'chat:write',
+  'events:subscribe',
 ];
 
 const YOUTUBE_SCOPES = ['https://www.googleapis.com/auth/youtube'];
@@ -47,16 +62,10 @@ interface IOAuthSite {
   listen: () => Promise<ILoopbackSignIn>;
 }
 
-export class PlatformAuthError extends Error {
-  constructor(message: string, public status = 0) {
-    super(message);
-    this.name = 'PlatformAuthError';
-  }
-}
-
 /**
- * Links the user's Twitch and YouTube accounts. Studio talks to Twitch and Google directly, no
- * VortexDQ server sees these tokens. The user signs in in their own browser.
+ * Links the user's Twitch, YouTube and Kick accounts. Studio talks to Twitch and Google directly,
+ * no VortexDQ server sees those tokens. Kick requires a secret, so its tokens are issued through
+ * vortexdq.com, which does not keep them. The user signs in in their own browser.
  *
  * Refresh tokens stay in this service, encrypted on disk. Access tokens go into `UserService`,
  * where the platform services expect them.
@@ -170,6 +179,18 @@ export class PlatformAuthService extends Service {
       };
     }
 
+    if (platform === 'kick') {
+      return {
+        clientId: KICK_CLIENT_ID,
+        authorizeUrl: 'https://id.kick.com/oauth/authorize',
+        tokenUrl: `${VORTEXDQ_SITE}/studio/kick/token`,
+        scopes: KICK_SCOPES,
+        authorizeParams: {},
+        tokenParams: {},
+        listen: () => listenForSignIn({ port: KICK_REDIRECT_PORT, host: 'localhost' }),
+      };
+    }
+
     return {
       clientId: GOOGLE_CLIENT_ID,
       authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
@@ -183,6 +204,9 @@ export class PlatformAuthService extends Service {
   }
 
   private requestTokens(site: IOAuthSite, params: Dictionary<string>): Promise<ITokens> {
+    if (site.tokenUrl.startsWith(VORTEXDQ_SITE)) {
+      return requestJson<ITokens>(site.tokenUrl, { json: params });
+    }
     return requestJson<ITokens>(site.tokenUrl, {
       form: { client_id: site.clientId, ...site.tokenParams, ...params },
     });
@@ -200,6 +224,14 @@ export class PlatformAuthService extends Service {
         { headers: { ...headers, 'Client-Id': TWITCH_CLIENT_ID } },
       );
       return { id: data[0].id, username: data[0].login };
+    }
+
+    if (platform === 'kick') {
+      const { data } = await requestJson<{ data: { user_id: number; name: string }[] }>(
+        'https://api.kick.com/public/v1/users',
+        { headers },
+      );
+      return { id: String(data[0].user_id), username: data[0].name };
     }
 
     const { items } = await requestJson<{ items?: { id: string; snippet: { title: string } }[] }>(
@@ -223,44 +255,4 @@ export class PlatformAuthService extends Service {
   private get filePath() {
     return path.join(this.appService.appDataDirectory, 'platform-accounts.bin');
   }
-}
-
-/** Goes through Node, because the token addresses do not accept requests from web pages */
-function requestJson<T>(
-  url: string,
-  options: { headers?: Dictionary<string>; form?: Dictionary<string> },
-): Promise<T> {
-  const body = options.form && new URLSearchParams(options.form).toString();
-  const headers = { ...options.headers };
-  if (body) {
-    headers['Content-Type'] = 'application/x-www-form-urlencoded';
-    headers['Content-Length'] = String(Buffer.byteLength(body));
-  }
-
-  return new Promise((resolve, reject) => {
-    const request = https.request(new URL(url), { headers, method: body ? 'POST' : 'GET' }, res => {
-      let text = '';
-      res.setEncoding('utf8');
-      res.on('data', chunk => (text += chunk));
-      res.on('error', reject);
-      res.on('end', () => {
-        let result: any = null;
-        try {
-          result = JSON.parse(text);
-        } catch (e: unknown) {
-          // An error page, reported through the status below
-        }
-        if (res.statusCode === 200 && result) {
-          resolve(result);
-        } else {
-          // The answer can name the reason, but never holds a token when the request failed
-          const reason = result?.message || result?.error_description || result?.error?.message;
-          reject(new PlatformAuthError(reason || `Status ${res.statusCode}`, res.statusCode));
-        }
-      });
-    });
-    request.setTimeout(20 * 1000, () => request.destroy(new Error('Request timed out')));
-    request.on('error', reject);
-    request.end(body);
-  });
 }

@@ -3,6 +3,7 @@ import { $t } from '../../../services/i18n';
 import { ICustomStreamDestination } from '../../../services/settings/streaming';
 import { EStreamingState } from '../../../services/streaming';
 import { getPlatformService, TPlatform } from '../../../services/platforms';
+import { canLinkPlatform } from 'services/platform-auth/clients';
 import cloneDeep from 'lodash/cloneDeep';
 import namingHelpers from '../../../util/NamingHelpers';
 import { Services } from '../../service-provider';
@@ -29,6 +30,7 @@ import { Observable } from 'rxjs';
 
 /** The accounts that can be linked while no other account is */
 const FIRST_PLATFORMS: TPlatform[] = ['youtube', 'twitch'];
+if (canLinkPlatform('kick')) FIRST_PLATFORMS.splice(1, 0, 'kick');
 
 function censorWord(str: string) {
   if (str.length < 3) return str;

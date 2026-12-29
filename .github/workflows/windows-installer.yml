@@ -35,7 +35,8 @@ jobs:
             --moduleResolution node --allowJs --skipLibCheck --types node \
             --rootDir . --outDir test-dist test/regular/app-updater.ts test/regular/youtube-text.ts \
             test/regular/youtube-events.ts test/regular/stream-fixer.ts \
-            test/regular/ai-agents.ts test/regular/auto-director.ts test/regular/live-cameras.ts
+            test/regular/ai-agents.ts test/regular/auto-director.ts test/regular/live-cameras.ts \
+            test/regular/kick.ts
           node .yarn/releases/yarn-3.1.1.cjs ava -v test-dist/test/regular/*.js
 
   build:
@@ -67,8 +68,11 @@ jobs:
         run: |
           cmake -S native/camera-filters -B native-build -G "Visual Studio 17 2022" -A x64
           if ($LASTEXITCODE) { exit 1 }
-          cmake --build native-build --config Release --target vortexdq-camera-filters --parallel
-          if ($LASTEXITCODE) { exit 1 }
+          cmake --build native-build --config Release --target vortexdq-camera-filters --parallel | Tee-Object native-build.log
+          if ($LASTEXITCODE) {
+            Select-String native-build.log -Pattern ' error ' | Select-Object -Unique -First 8 | ForEach-Object { "::error::$($_.Line.Trim())" }
+            exit 1
+          }
           Copy-Item native-build/Release/vortexdq-camera-filters.dll node_modules/obs-studio-node/obs-plugins/64bit/
       - name: Compile
         run: yarn compile:production

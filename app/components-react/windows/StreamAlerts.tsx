@@ -16,8 +16,9 @@ import styles from './StreamAlerts.m.less';
 export default function StreamAlerts() {
   const { StreamAlertsService, UserService } = Services;
   const { connected, types, youtubeProblem } = useRealmObject(StreamAlertsService.state);
-  const { hasTwitch, hasYoutube } = useVuex(() => ({
+  const { hasTwitch, hasYoutube, hasKick } = useVuex(() => ({
     hasYoutube: UserService.views.linkedPlatforms.includes('youtube'),
+    hasKick: UserService.views.linkedPlatforms.includes('kick'),
     hasTwitch: UserService.views.linkedPlatforms.includes('twitch'),
   }));
 
@@ -28,16 +29,17 @@ export default function StreamAlerts() {
 
   return (
     <ModalLayout scrollable>
-      {!hasTwitch && !hasYoutube && (
+      {!hasTwitch && !hasYoutube && !hasKick && (
         <Alert
           type="info"
           showIcon
           message={$t(
-            'Connect YouTube or Twitch to get alerts and chat. You can already set them up.',
+            'Connect YouTube, Kick or Twitch to get alerts and chat. You can already set them up.',
           )}
           action={
             <>
               <ConnectButton platform="youtube" />
+              <ConnectButton platform="kick" />
               <ConnectButton platform="twitch" />
             </>
           }
@@ -72,7 +74,7 @@ export default function StreamAlerts() {
         <h2>{$t('Add to current scene')}</h2>
         <p>
           {$t(
-            'The chat shows YouTube and Twitch together, with a logo in front of each name. YouTube starts when you go live.',
+            'The chat shows YouTube, Kick and Twitch together, with a logo in front of each name. YouTube starts when you go live.',
           )}
         </p>
         <div className={styles.buttons}>

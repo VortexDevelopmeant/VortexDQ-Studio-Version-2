@@ -14,6 +14,8 @@ import { UserService } from 'services/user';
 import { WebsocketService } from 'services/websocket';
 import { WindowsService } from 'services/windows';
 import { IEventSubEvent, IEventSubSubscription, TwitchEventSub } from './event-sub';
+import { KickChat } from './kick-chat';
+import { TKickEvent } from './kick-events';
 import { TOverlayKind } from './overlay-page';
 import { OverlayServer } from './overlay-server';
 import { TYoutubeChatEvent, YoutubeChat } from './youtube-chat';
@@ -95,7 +97,7 @@ StreamAlertsState.register();
 
 /**
  * Alerts and chat on the stream, without a server in between: Twitch sends events straight to
- * Studio, YouTube is asked for them while live, and Studio draws them with browser sources that
+ * Studio, YouTube is asked for them while live, Kick sends them through vortexdq.com, and Studio draws them with browser sources that
  * load a page from this computer. The chat holds all platforms, each message with its logo.
  *
  * Events also go to the Mini Feed, in the format `RecentEventsService` already understands.
@@ -140,6 +142,12 @@ export class StreamAlertsService extends Service {
   );
 
   private youtubeChat = new YoutubeChat(url => platformAuthorizedRequest('youtube', url));
+  private kickChat = new KickChat(
+    () => this.userService.state.auth?.platforms.kick?.token ?? '',
+    () => this.userService.refreshPlatformToken('kick'),
+  );
+  /** The Kick account events are coming in for */
+  private kickId = '';
   /** The YouTube broadcast that is being followed */
   private broadcastId = '';
 
@@ -155,6 +163,7 @@ export class StreamAlertsService extends Service {
     this.userService.platformAuthUpdated.subscribe(() => this.updateConnection());
     this.userService.userLogout.subscribe(() => this.updateConnection());
     this.updateConnection();
+    this.kickChat.events.subscribe(event => this.handleKickEvent(event));
 
     this.youtubeChat.events.subscribe(event => this.handleYoutubeEvent(event));
     this.youtubeChat.stopped.subscribe(youtubeProblem => this.setState({ youtubeProblem }));
@@ -351,6 +360,7 @@ export class StreamAlertsService extends Service {
   /* ---------- events from Twitch ---------- */
 
   private updateConnection() {
+    this.updateKick();
     const twitch = this.userService.isLoggedIn && this.userService.state.auth.platforms.twitch;
     const channelId = twitch ? twitch.id : '';
 
@@ -456,6 +466,51 @@ export class StreamAlertsService extends Service {
     }
   }
 
+  /* ---------- events from Kick ---------- */
+
+  private updateKick() {
+    const kick = this.userService.isLoggedIn && this.userService.state.auth.platforms.kick;
+    const kickId = kick ? kick.id : '';
+    if (kickId === this.kickId) return;
+    this.kickId = kickId;
+    this.kickChat.stop();
+    if (kickId) this.kickChat.start();
+  }
+
+  private handleKickEvent(event: TKickEvent) {
+    const { name } = event;
+    switch (event.kind) {
+      case 'chat': {
+        const { id, userId, parts } = event;
+        this.chatMessage.next();
+        return this.server.send('chat', 'chat', { id, userId, name, parts, platform: 'kick' });
+      }
+      case 'follow':
+        this.enqueue({ name, type: 'follow' });
+        return this.addToFeed('follow', { name }, 'kick_account');
+      case 'subscription': {
+        const { months } = event;
+        this.enqueue({ name, months, type: 'subscription' });
+        return this.addToFeed('subscription', { name, months }, 'kick_account');
+      }
+      case 'gift': {
+        const { amount } = event;
+        this.enqueue({ name, amount, type: 'gift' });
+        const viewers = $t('%{amount} viewers', { amount });
+        return this.addToFeed(
+          'subscription',
+          { gifter: name, name: viewers, months: 1 },
+          'kick_account',
+        );
+      }
+      case 'kicks': {
+        const { amount, message } = event;
+        this.enqueue({ name, message, type: 'superchat', amount: `${amount} KICKs` });
+        return this.addToFeed('kicks', { name, message, amount: String(amount) }, 'kick_account');
+      }
+    }
+  }
+
   /* ---------- events from YouTube ---------- */
 
   private followYoutube(status: EStreamingState) {
@@ -517,7 +572,7 @@ export class StreamAlertsService extends Service {
   }
 
   private addToFeed(
-    type: 'follow' | 'subscription' | 'bits' | 'raid' | 'superchat',
+    type: 'follow' | 'subscription' | 'bits' | 'raid' | 'superchat' | 'kicks',
     event: Partial<IRecentEvent>,
     account = 'twitch_account',
   ) {
