@@ -49,7 +49,7 @@ export interface IDirectorState {
   silentFor: number;
   /** Samples left in which chat gets a reaction */
   reaction: number;
-  screens: Dictionary<IScreenState>;
+  screens: Record<string, IScreenState>;
 }
 
 interface IScreenState {

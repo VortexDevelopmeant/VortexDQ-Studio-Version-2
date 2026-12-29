@@ -372,7 +372,9 @@ app.on('web-contents-created', (event, contents) => {
       window => window && !window.isDestroyed() && window.webContents === contents,
     );
     if (isEssential && details.reason !== 'clean-exit') {
-      handleCrash(`The ${identity.windowId} window stopped (${details.reason}, ${details.exitCode})`);
+      handleCrash(
+        `The ${identity.windowId} window stopped (${details.reason}, ${details.exitCode})`,
+      );
     }
   });
   contents.on('unresponsive', () => {
@@ -819,17 +821,6 @@ async function startApp() {
       window.webContents.send('services-message', payload);
     });
   });
-
-  if (isDevMode) {
-    // Vue dev tools appears to cause strange non-deterministic
-    // interference with certain NodeJS APIs, expecially asynchronous
-    // IO from the renderer process.  Enable at your own risk.
-    // const devtoolsInstaller = require('electron-devtools-installer');
-    // devtoolsInstaller.default(devtoolsInstaller.VUEJS_DEVTOOLS);
-    // setTimeout(() => {
-    //   openDevTools();
-    // }, 10 * 1000);
-  }
 }
 
 const haDisableFile = path.join(app.getPath('userData'), 'HADisable');
