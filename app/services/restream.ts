@@ -39,11 +39,15 @@ import { $t } from './i18n';
 import { RealmObject } from './realm';
 import { ObjectSchema } from 'realm';
 import { TSocketEvent } from './websocket';
-import { IMultistreamTarget, MultistreamService } from './multistream';
+import { ENotificationType, NotificationsService } from './notifications';
+import { IMultistreamSession, IMultistreamTarget, MultistreamService } from './multistream';
 import { VortexdqAccountService } from './vortexdq-account';
 import { OutputSettingsService } from './settings/output/output-settings';
 
 /** Where the VortexDQ server sends a stream of a linked platform to, encrypted */
+/** How often Studio looks for a stream on another device */
+const STREAM_SHIFT_INTERVAL = 30 * 1000;
+
 const PLATFORM_INGESTS: Dictionary<string> = {
   twitch: 'rtmps://ingest.global-contribute.live-video.net:443/app/',
   youtube: 'rtmps://a.rtmps.youtube.com:443/live2/',
@@ -186,6 +190,7 @@ export class RestreamService extends StatefulService<IRestreamState> {
   @Inject() usageStatisticsService: UsageStatisticsService;
   @Inject() diagnosticsService: DiagnosticsService;
   @Inject() private multistreamService: MultistreamService;
+  @Inject() private notificationsService: NotificationsService;
   @Inject() private vortexdqAccountService: VortexdqAccountService;
   @Inject() private outputSettingsService: OutputSettingsService;
 
@@ -194,6 +199,9 @@ export class RestreamService extends StatefulService<IRestreamState> {
   preferences = RestreamPreferences.inject();
 
   isLive = new Subject<boolean>();
+
+  /** The user's own Stream Shift setting, which a stream on another device overrules */
+  private ownStreamShift = false;
 
   static initialState: IRestreamState = {
     relayAvailable: false,
@@ -285,6 +293,9 @@ export class RestreamService extends StatefulService<IRestreamState> {
     this.vortexdqAccountService.signedIn.subscribe(updateRelay);
     this.vortexdqAccountService.signedOut.subscribe(updateRelay);
     updateRelay();
+
+    this.multistreamService.moved.subscribe(() => this.endStreamShiftStream());
+    window.setInterval(() => this.checkIsLive(), STREAM_SHIFT_INTERVAL);
 
     this.userService.cloudLogin.subscribe(() => this.loadUserSettings());
     this.userService.userLogout.subscribe(() => {
@@ -944,6 +955,12 @@ export class RestreamService extends StatefulService<IRestreamState> {
    * that server, which gets the addresses of those targets.
    */
   private async setupRelay() {
+    if (this.streamInfo.isStreamShiftMode && this.state.streamShiftTargets.length) {
+      this.useSession('horizontal', await this.multistreamService.takeOver());
+      this.SET_STREAM_SWITCHER_STATUS('inactive');
+      return;
+    }
+
     const { isDualOutputMode } = this.streamInfo;
     const targets: (IMultistreamTarget & { mode: TOutputOrientation })[] = [];
 
@@ -951,6 +968,7 @@ export class RestreamService extends StatefulService<IRestreamState> {
       const ingest = PLATFORM_INGESTS[platform];
       targets.push({
         mode,
+        platform,
         name: platform === 'relay' ? $t('Destination') : platformLabels(platform),
         // The platforms that are treated as a custom destination already have a whole address
         url: ingest ? `${ingest}${streamKey}` : streamKey,
@@ -959,13 +977,13 @@ export class RestreamService extends StatefulService<IRestreamState> {
 
     this.customDestinations.forEach(dest =>
       targets.push({
+        platform: 'relay',
         name: dest.name,
         url: `${this.formatUrl(dest.url)}${dest.streamKey ?? ''}`,
         mode: isDualOutputMode ? this.getMode(dest.display) : 'landscape',
       }),
     );
 
-    const bitrate = this.outputSettingsService.getSettings().streaming.bitrate;
     const displays: TDisplayType[] = isDualOutputMode
       ? this.streamInfo.displaysToRestream
       : ['horizontal'];
@@ -973,23 +991,34 @@ export class RestreamService extends StatefulService<IRestreamState> {
     for (const display of displays) {
       const displayTargets = targets
         .filter(({ mode }) => mode === this.getMode(display))
-        .map(({ name, url }) => ({ name: name.slice(0, 60), url }));
+        .map(({ name, url, platform }) => ({ url, platform, name: name.slice(0, 60) }));
       if (!displayTargets.length) continue;
 
-      const session = await this.multistreamService.start(display, displayTargets);
-      if (bitrate > session.maxKbps) {
-        this.multistreamService.stop();
-        throwStreamError(
-          'MULTISTREAM_BITRATE',
-          {},
-          $t('Your bitrate is %{bitrate} Kbps. The highest for multistreaming is %{max} Kbps.', {
-            bitrate,
-            max: session.maxKbps,
-          }),
-        );
-      }
-      this.setStreamSettingsForDisplay(display, session.key, session.server);
+      this.useSession(
+        display,
+        await this.multistreamService.start(
+          display,
+          displayTargets,
+          this.streamInfo.isStreamShiftMode,
+        ),
+      );
     }
+  }
+
+  private useSession(display: TDisplayType, session: IMultistreamSession) {
+    const { bitrate } = this.outputSettingsService.getSettings().streaming;
+    if (bitrate > session.maxKbps) {
+      this.multistreamService.stop();
+      throwStreamError(
+        'MULTISTREAM_BITRATE',
+        {},
+        $t('Your bitrate is %{bitrate} Kbps. The highest for multistreaming is %{max} Kbps.', {
+          bitrate,
+          max: session.maxKbps,
+        }),
+      );
+    }
+    this.setStreamSettingsForDisplay(display, session.key, session.server);
   }
 
   /**
@@ -1356,12 +1385,11 @@ export class RestreamService extends StatefulService<IRestreamState> {
 
   /**
    * Check if the user is already live via stream shift
-   * @remark This also validates and resets the stream shift state for non-ultra users.
    * @returns - Promise with stream shift live status
    */
   async checkIsLive(): Promise<boolean> {
-    // Stream Shift is ultra-only. Reset if the user is not prime
-    if (!this.userService.views.isPrime) {
+    // The VortexDQ account is what connects the devices
+    if (!this.vortexdqAccountService.state.signedIn || !this.userService.isLoggedIn) {
       if (this.state.streamShiftStatus === 'pending') {
         this.SET_STREAM_SWITCHER_STATUS('inactive');
         this.SET_STREAM_SWITCHER_TARGETS([]);
@@ -1380,8 +1408,23 @@ export class RestreamService extends StatefulService<IRestreamState> {
       return false;
     }
 
-    const status = await this.fetchLiveStatus();
-    console.debug('Stream Shift Status', status);
+    let status: { isLive: boolean; targets: ITargetLiveData[] };
+    try {
+      const { isLive, targets } = await this.multistreamService.fetchRemoteStream();
+      status = {
+        isLive,
+        targets: targets.map(target => ({
+          platform: target.platform as TPlatform | 'relay',
+          is_live: true,
+        })),
+      };
+    } catch (e: unknown) {
+      // Asked again in a moment
+      console.debug('Could not check for a stream on another device', e);
+      return this.state.streamShiftStatus === 'pending';
+    }
+    // The user may have gone live here in the meantime
+    if (this.streamInfo.streamingStatus !== EStreamingState.Offline) return false;
 
     if (status.isLive) {
       // If the last stream had live output editing enabled, it may still be in the cooldown period
@@ -1401,10 +1444,14 @@ export class RestreamService extends StatefulService<IRestreamState> {
         }
       }
 
-      this.streamSettingsService.setGoLiveSettings({ streamShift: true });
+      if (this.state.streamShiftStatus !== 'pending') {
+        this.ownStreamShift = !!this.streamInfo.settings.streamShift;
+        this.streamSettingsService.setGoLiveSettings({ streamShift: true });
+      }
       this.SET_STREAM_SWITCHER_STATUS('pending');
       this.SET_STREAM_SWITCHER_TARGETS(status.targets);
     } else if (this.state.streamShiftStatus === 'pending') {
+      this.streamSettingsService.setGoLiveSettings({ streamShift: this.ownStreamShift });
       this.SET_STREAM_SWITCHER_STATUS('inactive');
       this.SET_STREAM_SWITCHER_TARGETS([]);
     }
@@ -1413,57 +1460,6 @@ export class RestreamService extends StatefulService<IRestreamState> {
 
     this.isLive.next(status.isLive);
     return status.isLive;
-  }
-
-  async fetchLiveStatus() {
-    const headers = authorizedHeaders(
-      this.userService.apiToken,
-      new Headers({ 'Content-Type': 'application/json' }),
-    );
-    const url = `https://${this.host}/api/v1/rst/user/is-live`;
-    const request = new Request(url, { headers });
-
-    return jfetch<{ isLive: boolean; targets: IStreamShiftTarget[] }>(request);
-  }
-
-  async fetchTargetData(): Promise<any | null> {
-    const headers = authorizedHeaders(this.userService.apiToken);
-
-    const platforms = this.state.streamShiftTargets
-      .filter(t => t.platform !== 'relay')
-      .map(t => t.platform)
-      .join(',');
-
-    const url = `https://${this.host}/api/v5/slobs/platform/status?platforms=${platforms}`;
-
-    const request = new Request(url, { headers, method: 'GET' });
-
-    return jfetch<{ [key: string]: ITargetLiveData[] }>(request)
-      .then(res => {
-        // Preserve targets the status endpoint returned no data for. Dropping them removes the
-        // platform from the switch entirely, and drops the relay target on every fetch.
-        const targets = this.state.streamShiftTargets.map((t: ITargetLiveData) => {
-          console.debug('Stream Shift target data', t, res[t.platform as string]);
-          if (t.platform === 'relay') return t;
-
-          const data = res[t.platform as string]?.[0];
-          // A default value is needed here because the status endpoint does not return a value
-          // for `is_live` when the stream is not live and its absence should be treated as false.
-          // Needed to prevent the relay target from being dropped when the status endpoint returns
-          // no data for a platform.
-          const isLive = data?.is_live ?? false;
-
-          return data ? { ...t, ...data, is_live: isLive } : t;
-        });
-
-        console.debug('Stream Shift target data', targets);
-
-        this.SET_STREAM_SWITCHER_TARGETS(targets);
-      })
-      .catch((e: unknown) => {
-        console.error('Error fetching stream shift target data:', e);
-        return null as any;
-      });
   }
 
   getTargetLiveData(platform: TPlatform): ITargetLiveData | undefined {
@@ -1609,11 +1605,16 @@ export class RestreamService extends StatefulService<IRestreamState> {
    * Note: The AI highlighter will automatically save the recording on the current device
    * when the stream ends.
    */
-  async endStreamShiftStream(remoteStreamId: string): Promise<void> {
+  async endStreamShiftStream(): Promise<void> {
+    if (this.streamInfo.streamingStatus === EStreamingState.Offline) return;
     try {
       this.SET_STREAM_SWITCHER_STATUS('active');
       await this.streamingService.toggleStreaming();
-      this.SET_STREAM_SWITCHER_STREAM_ID(remoteStreamId);
+      this.notificationsService.push({
+        type: ENotificationType.SUCCESS,
+        lifeTime: -1,
+        message: $t('Your stream now continues on your other device.'),
+      });
     } catch (error: unknown) {
       console.error('Error ending stream:', error);
 
@@ -1629,9 +1630,8 @@ export class RestreamService extends StatefulService<IRestreamState> {
   }
 
   async forceStreamShiftGoLive() {
+    // The server ends the stream of the other device once this one starts
     this.streamSettingsService.setGoLiveSettings({ streamShift: false });
-    // Deleting the targets ends the stream on the restream side automatically
-    await this.deleteTargets();
     this.SET_STREAM_SWITCHER_STATUS('inactive');
     this.SET_STREAM_SWITCHER_STREAM_ID();
     this.SET_STREAM_SWITCHER_TARGETS([]);
@@ -1683,7 +1683,7 @@ export class RestreamService extends StatefulService<IRestreamState> {
       // Only record analytics if the stream was switched from this device to a different one
 
       if (!isIncomingStream) {
-        this.endStreamShiftStream(event.data.identifier);
+        this.endStreamShiftStream();
         this.recordStreamShiftAnalytics('complete', event.data.identifier);
       }
 

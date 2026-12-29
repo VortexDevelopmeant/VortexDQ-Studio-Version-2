@@ -213,14 +213,13 @@ class UserViews extends ViewHandler<IUserServiceState> {
     return this.state.auth && this.state.auth.slid && !this.state.auth.primaryPlatform;
   }
 
+  /** What Streamlabs sold as Ultra. VortexDQ Studio has no paid version: everyone has all of it. */
   get isPrime() {
-    if (!this.isLoggedIn) return false;
-    return this.state.isPrime;
+    return true;
   }
 
   get tier(): string {
-    if (!this.isLoggedIn) return 'free';
-    return this.state.tier ?? (this.state.isPrime ? 'ultra' : 'free');
+    return 'ultra-plus';
   }
 
   get username() {
@@ -943,7 +942,7 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
   }
 
   get isPrime() {
-    return this.state.isPrime;
+    return this.views.isPrime;
   }
 
   async setPrimeStatus() {
@@ -1530,7 +1529,7 @@ export class UserService extends PersistentStatefulService<IUserServiceState> {
   async unlinkPlatform(platform: TPlatform) {
     if (!this.state.auth?.platforms[platform]) return;
 
-    if (platform === 'twitch' || platform === 'youtube') this.platformAuthService.forget(platform);
+    if (canLinkPlatform(platform)) this.platformAuthService.forget(platform);
 
     if (platform === this.state.auth.primaryPlatform) {
       const next = this.views.linkedStreamingPlatforms.find(other => other !== platform);

@@ -9,6 +9,7 @@ import { RealmObject } from 'services/realm';
 import { vortexdqApi, VortexdqApiError, VORTEXDQ_SITE } from 'util/vortexdq-api';
 
 const POLL_INTERVAL = 15 * 1000;
+const STORAGE = 'VortexdqStudioFriends';
 const INVITE_PREFIX = `${VORTEXDQ_SITE}/studio/join#`;
 
 export interface IFriend {
@@ -32,6 +33,11 @@ interface IFriendsAnswer {
   incoming: { id: string; name: string }[];
   outgoing: { id: string; name: string }[];
   notes: INote[];
+}
+
+interface ISavedFriends {
+  code: string;
+  friends: { id: string; name: string }[];
 }
 
 class FriendInfo extends RealmObject {
@@ -93,8 +99,11 @@ export class FriendsService extends Service {
 
   start() {
     this.vortexdqAccountService.signedIn.subscribe(() => this.restart());
-    this.vortexdqAccountService.signedOut.subscribe(() => this.stop());
-    if (this.vortexdqAccountService.state.signedIn) this.restart();
+    this.vortexdqAccountService.signedOut.subscribe(() => this.forget());
+    if (this.vortexdqAccountService.state.signedIn) {
+      this.showSaved();
+      this.restart();
+    }
   }
 
   /* Each of these returns what went wrong, or nothing. Errors lose their text between windows. */
@@ -160,7 +169,16 @@ export class FriendsService extends Service {
       } catch (e: unknown) {
         if (this.session === session && this.state.reachable) {
           console.warn('[Friends] Could not be reached', e);
-          this.setState({ reachable: false });
+          // Friends who can't be seen should not look online
+          this.setState({
+            reachable: false,
+            friends: this.state.friends.map(({ id, name }) => ({
+              id,
+              name,
+              online: false,
+              note: '',
+            })),
+          });
         }
       }
       if (this.session === session) this.timer = window.setTimeout(poll, POLL_INTERVAL);
@@ -173,7 +191,26 @@ export class FriendsService extends Service {
     window.clearTimeout(this.timer);
     this.notes = [];
     this.announced.clear();
+  }
+
+  private forget() {
+    this.stop();
+    localStorage.removeItem(STORAGE);
     this.setState({ code: '', reachable: true, friends: [], incoming: [], outgoing: [] });
+  }
+
+  /** The friends from last time, so the list is there before the server answered, or without it */
+  private showSaved() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE)) as ISavedFriends;
+      if (!saved) return;
+      this.setState({
+        code: saved.code,
+        friends: saved.friends.map(({ id, name }) => ({ id, name, online: false, note: '' })),
+      });
+    } catch (e: unknown) {
+      // The server has them as well
+    }
   }
 
   private async send<T>(path: string, json?: object): Promise<T> {
@@ -191,6 +228,11 @@ export class FriendsService extends Service {
 
   private show(answer: IFriendsAnswer) {
     this.notes = answer.notes;
+    const saved: ISavedFriends = {
+      code: answer.code,
+      friends: answer.friends.map(({ id, name }) => ({ id, name })),
+    };
+    localStorage.setItem(STORAGE, JSON.stringify(saved));
     this.setState({
       code: answer.code,
       reachable: true,

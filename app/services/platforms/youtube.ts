@@ -1052,14 +1052,6 @@ export class YoutubeService
     };
   }
 
-  fetchDefaultDescription(): Promise<string> {
-    return this.userService
-      .getDonationSettings()
-      .then(json =>
-        json.settings.autopublish ? `Support the stream: ${json.donation_url} \n` : '',
-      );
-  }
-
   protected async fetchViewerCount(): Promise<number> {
     if (!this.state.settings.broadcastId) return 0; // activeChannel is not available when streaming to custom ingest
     const endpoint = 'videos?part=snippet,liveStreamingDetails';
@@ -1156,11 +1148,14 @@ export class YoutubeService
     ) {
       throwStreamError('YOUTUBE_STREAMING_DISABLED', { platform: 'youtube' });
     }
-    const settings = this.state.settings;
-    this.UPDATE_STREAM_SETTINGS({
-      description: settings.description || (await this.fetchDefaultDescription()),
-    });
-    if (!this.state.categories.length) this.SET_CATEGORIES(await this.fetchCategories());
+    if (!this.state.categories.length) {
+      try {
+        this.SET_CATEGORIES(await this.fetchCategories());
+      } catch (e: unknown) {
+        // Going live works without the list of categories
+        console.error('Could not get the YouTube categories', e);
+      }
+    }
     this.SET_PREPOPULATED(true);
   }
 

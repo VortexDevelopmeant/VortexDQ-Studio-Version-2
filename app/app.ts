@@ -212,6 +212,23 @@ if (isProduction || process.env.SLOBS_REPORT_TO_SENTRY) {
 require('./app.g.less');
 require('./themes.g.less');
 
+/** The video engine is a separate program. Without it nothing works, so the user is told. */
+function watchVideoEngine() {
+  let failures = 0;
+  const timer = window.setInterval(() => {
+    try {
+      const frames = obs.Global.totalFrames;
+      failures = typeof frames === 'number' ? 0 : failures + 1;
+    } catch (e: unknown) {
+      failures += 1;
+    }
+    if (failures < 2) return;
+    window.clearInterval(timer);
+    ipcRenderer.send('video-engine-gone');
+  }, 3000);
+  ipcRenderer.once('shutdown', () => window.clearInterval(timer));
+}
+
 // Initiates tooltips and sets their parent wrapper
 Vue.use(VTooltip);
 VTooltip.options.defaultContainer = '#mainWrapper';
@@ -271,11 +288,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   I18nService.setVuei18nInstance(i18n);
 
-  // We don't register main/child windows in dev mode to allow refreshing
-  if (!Utils.isOneOffWindow() && !Utils.isDevMode()) {
-    ipcRenderer.send('register-in-crash-handler', { pid: process.pid, critical: false });
-  }
-
   // The worker window can safely access services immediately
   if (Utils.isWorkerWindow()) {
     const windowsService: WindowsService = WindowsService.instance;
@@ -316,8 +328,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       const message = apiInitErrorResultToMessage(apiResult);
       showDialog(message);
 
-      ipcRenderer.send('unregister-in-crash-handler', { pid: process.pid });
-
       obs.NodeObs.InitShutdownSequence();
       obs.IPC.disconnect();
 
@@ -341,6 +351,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     AppService.instance.load();
+    watchVideoEngine();
   }
 
   if (Utils.isChildWindow()) {
@@ -365,9 +376,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       startWindowRefresh() {
         // set isRefreshing to true to unmount all components and destroy Displays
         this.isRefreshing = true;
-
-        // unregister current window from the crash handler
-        ipcRenderer.send('unregister-in-crash-handler', { pid: process.pid });
 
         // give the window some time to finish unmounting before reload
         Utils.sleep(100).then(() => {

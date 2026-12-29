@@ -1,5 +1,5 @@
 import * as remote from '@electron/remote';
-import { Button, Input, message } from 'antd';
+import { Button, Input, message, Popconfirm } from 'antd';
 import { useRealmObject } from 'components-react/hooks/realm';
 import { useVortexdqAccount } from 'components-react/shared/VortexdqSignIn';
 import React, { useState } from 'react';
@@ -127,16 +127,16 @@ export default function ProfileMenu(p: { onClose: () => void; onLogOut: () => vo
                 )}
               </>
             )}
-            <Button
-              size="small"
-              type="text"
-              disabled={busy}
-              title={$t('Remove friend')}
-              aria-label={$t('Remove friend')}
-              onClick={() => run(FriendsService.actions.return.remove(friend.id))}
+            <Popconfirm
+              title={$t('Unfriend %{name}?', { name: friend.name })}
+              okText={$t('Unfriend')}
+              cancelText={$t('Cancel')}
+              onConfirm={() => run(FriendsService.actions.return.remove(friend.id))}
             >
-              <i className="icon-close" />
-            </Button>
+              <Button size="small" type="text" disabled={busy}>
+                {$t('Unfriend')}
+              </Button>
+            </Popconfirm>
           </div>
         ))}
 

@@ -114,16 +114,24 @@ function StartStreamingButton(p: { disabled?: boolean }) {
     if (StreamingService.isStreaming) {
       StreamingService.toggleStreaming();
     } else {
-      // OBS does not refuse a blank stream key, so an unprotected stream would go live without one.
-      // Validate that the stream key exists in unprotected mode.
-      if (!protectedModeEnabled && !SettingsService.views.values.Stream.key) {
-        await remote.dialog.showMessageBox(remote.getCurrentWindow(), {
-          title: $t('Streaming Error'),
-          type: 'error',
-          message: $t('The stream key is missing. Please configure your streaming settings.'),
-          buttons: [$t('OK')],
-        });
-        return;
+      // OBS does not refuse a blank stream key. The key is only needed for a custom server, or when
+      // no account is connected.
+      const isProtected = StreamSettingsService.state.protectedModeEnabled;
+      if ((!isProtected || !UserService.isLoggedIn) && !SettingsService.views.values.Stream.key) {
+        if (UserService.isLoggedIn) {
+          // An empty custom server is no use, the connected accounts are
+          StreamSettingsService.setSettings({ protectedModeEnabled: true });
+        } else {
+          const { response } = await remote.dialog.showMessageBox(remote.getCurrentWindow(), {
+            title: $t('Go Live'),
+            type: 'info',
+            message: $t('Connect YouTube, Kick or Twitch first, so your stream has a place to go.'),
+            buttons: [$t('Connect'), $t('Cancel')],
+            cancelId: 1,
+          });
+          if (response === 0) SettingsService.actions.showSettings('Stream');
+          return;
+        }
       }
 
       // Check if the scene collection has completed loading and syncing

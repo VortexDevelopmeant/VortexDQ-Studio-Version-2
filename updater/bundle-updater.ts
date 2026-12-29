@@ -463,13 +463,6 @@ module.exports = async (basePath: string) => {
   electron.ipcMain.on('startupError', (e, msg) => {
     console.log('Received startup error from worker window', msg);
 
-    // Unregister the main process from the crash handler
-    try {
-      electron.ipcRenderer.send('unregister-in-crash-handler', { pid: process.pid });
-    } catch (e: unknown) {
-      console.log('Error unregistering main process from crash handler');
-    }
-
     // Subscribing is what suppresses the default quit-on-last-window-closed.
     // At runtime this event does pass an Event, but it's undocumented and absent
     // from Electron's (doc-generated) types, and preventDefault() on it has no

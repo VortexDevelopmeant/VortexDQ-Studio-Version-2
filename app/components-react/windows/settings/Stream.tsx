@@ -310,7 +310,7 @@ export function StreamSettings() {
             <h2>{$t('Stream Destinations')}</h2>
             <p>
               {$t(
-                'Connect Twitch or YouTube to stream to several platforms at once. After that you can add Kick, TikTok and others here. Connecting clears the stream key below.',
+                'Connect YouTube, Kick or Twitch to stream to several platforms at once. After that you can add TikTok and others here with a stream key. Connecting clears the stream key below.',
               )}
             </p>
             {FIRST_PLATFORMS.map(platform => (

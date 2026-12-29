@@ -157,13 +157,21 @@ try {
   $title = (Get-Process -Id $app.Id).MainWindowTitle
   Write-Host "Main window: '$title'"
   if (-not $title) { throw 'The main window is not visible' }
+  if (Get-Process -Name 'crash-handler-process' -ErrorAction Ignore) { throw 'The Streamlabs crash program is running' }
+  Save-Screenshot 'screen'
+
+  # Last, because the app closes after it: a crash has to end at our own question
+  Stop-Process -Name obs64 -Force
+  Wait-Log 'Crash: The' 60
+  Start-Sleep -Seconds 3
+  Save-Screenshot 'crash'
   Write-Host 'PASSED'
 } catch {
   # Shown on the run's page, where it can be read without signing in.
   Write-Host "::error::$($_.Exception.Message)"
   throw
 } finally {
-  Save-Screenshot 'screen'
+  Save-Screenshot 'end'
   Copy-Item "$data\app.log" $OutputDirectory -ErrorAction Ignore
   Copy-Item "$data\node-obs\logs" $OutputDirectory -Recurse -ErrorAction Ignore
   Copy-Item "$data\crash-handler.log" $OutputDirectory -ErrorAction Ignore

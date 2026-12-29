@@ -497,8 +497,6 @@ export class StreamingService
       this.restreamService.views.hasStreamShiftTargets &&
       !this.restreamService.views.streamShiftForceGoLive
     ) {
-      await this.restreamService.fetchTargetData();
-
       const targets: TPlatform[] = this.restreamService.views.streamShiftTargets.reduce(
         (platforms: TPlatform[], target: IStreamShiftTarget) => {
           if (target.platform !== 'relay') {
@@ -523,8 +521,9 @@ export class StreamingService
       });
 
       // make sure one of the platforms going live is a primary platform
-      if (!targets.some(p => p === this.userService.state.auth?.primaryPlatform)) {
-        this.userService.setPrimaryPlatform(targets[0]);
+      const primary = targets.find(p => this.views.isPlatformLinked(p));
+      if (primary && !targets.some(p => p === this.userService.state.auth?.primaryPlatform)) {
+        this.userService.setPrimaryPlatform(primary);
       }
     }
 
@@ -2167,7 +2166,9 @@ export class StreamingService
       this.getIsStreamingStatus(EStreamingState.Live) ||
       this.getIsStreamingStatus(EStreamingState.Reconnecting)
     ) {
-      const shouldConfirm = this.streamSettingsService.settings.warnBeforeStoppingStream;
+      const shouldConfirm =
+        this.streamSettingsService.settings.warnBeforeStoppingStream &&
+        !this.views.isSwitchingStream;
 
       if (shouldConfirm) {
         const endStream = await remote.dialog.showMessageBox(Utils.getMainWindow(), {
