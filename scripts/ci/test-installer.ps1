@@ -89,8 +89,8 @@ function Test-Agent {
   [IO.File]::WriteAllBytes("$OutputDirectory\filters.jpg", [Convert]::FromBase64String($screenshot.data))
 
   $log = Get-ChildItem "$data\node-obs\logs\*.txt" | Sort-Object LastWriteTime | Select-Object -Last 1
-  if (-not (Select-String $log -SimpleMatch '[vortexdq-camera-filters] loaded' -Quiet)) { throw 'The camera filters were not loaded' }
-  $bad = @(Select-String $log -Pattern 'camera-filters\].*(effect:|Oops|crash|failed)')
+  if (-not (Select-String -Path $log.FullName -SimpleMatch -Pattern '[vortexdq-camera-filters] loaded' -Quiet)) { throw 'The camera filters were not loaded' }
+  $bad = @(Select-String -Path $log.FullName -Pattern 'camera-filters\].*(effect:|Oops|crash|failed)')
   if ($bad) { throw "Camera filters: $($bad[0].Line)" }
 
   Use-Tool 'set_auto_director' @{ game = 'Agent test'; on = $true } | Out-Null
