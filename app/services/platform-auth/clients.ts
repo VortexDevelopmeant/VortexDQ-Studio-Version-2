@@ -12,7 +12,7 @@ export const GOOGLE_CLIENT_ID = VORTEXDQ_GOOGLE_CLIENT_ID;
 export const GOOGLE_CLIENT_SECRET = VORTEXDQ_GOOGLE_CLIENT_SECRET;
 
 /** Not a secret either. The secret that belongs to it is on the server, see `server/kick`. */
-export const KICK_CLIENT_ID: string = '';
+export const KICK_CLIENT_ID: string = '01MB1JEM97BMC9GCRQPTF9X0TP';
 
 export type TLinkablePlatform = 'twitch' | 'youtube' | 'kick';
 
