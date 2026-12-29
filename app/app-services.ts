@@ -118,6 +118,8 @@ export { GrowService } from 'services/grow/grow';
 export { GuestCamService } from 'services/guest-cam';
 export { PlatformAuthService } from 'services/platform-auth';
 export { StreamAlertsService } from 'services/stream-alerts';
+export { FriendsService } from 'services/friends';
+export { StreamFixerService } from 'services/stream-fixer';
 export { DualOutputService } from 'services/dual-output';
 export { VisionService } from 'services/vision';
 export { ReactiveDataService } from 'services/reactive-data';
@@ -198,6 +200,8 @@ import { OverlaysPersistenceService } from 'services/scene-collections/overlays'
 import { PlatformAppStoreService } from 'services/platform-app-store';
 import { GameOverlayService } from 'services/game-overlay';
 import { GuestCamService } from 'services/guest-cam';
+import { FriendsService } from 'services/friends';
+import { StreamFixerService } from 'services/stream-fixer';
 import { PlatformAuthService } from 'services/platform-auth';
 import { StreamAlertsService } from 'services/stream-alerts';
 import { NavMenuService } from './services/nav-menu';
@@ -302,6 +306,8 @@ export const AppServices = {
   GuestCamService,
   PlatformAuthService,
   StreamAlertsService,
+  FriendsService,
+  StreamFixerService,
   HardwareService,
   NavMenuService,
   VideoSettingsService,

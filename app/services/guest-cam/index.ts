@@ -146,6 +146,9 @@ export class GuestCamService extends Service {
   private invites: IGuestInvite[] = [];
   /** Guests the host removed. They need a new link to come back. */
   private removedGuests = new Set<string>();
+  /** Invites sent to a friend. Whoever holds the code was already chosen by the host. */
+  private friendInvites = new Set<string>();
+  private pictureLevel = 0;
 
   private microphone: HostMicrophone | null = null;
   private micCredentials: IStreamCredentials | null = null;
@@ -193,8 +196,11 @@ export class GuestCamService extends Service {
 
   /* ---------- invites ---------- */
 
-  /** Creates a link that lets one guest ask to join, within 24 hours. */
-  async createInvite(): Promise<string> {
+  /**
+   * Creates a link that lets one guest ask to join, within 24 hours.
+   * @param letIn whether the guest comes in without asking again
+   */
+  async createInvite(letIn = false): Promise<string> {
     const code = crypto.randomBytes(32).toString('base64url');
     const id = crypto.createHash('sha256').update(code).digest('hex');
     const expiresAt = Date.now() + INVITE_LIFETIME;
@@ -205,6 +211,7 @@ export class GuestCamService extends Service {
       json: { clientId, codeDigest: id, expiresAt: new Date(expiresAt).toISOString() },
     });
 
+    if (letIn) this.friendInvites.add(id);
     const url = `${JOIN_URL}#${clientId}.${code}`;
     const invites = this.invites.filter(invite => invite.expiresAt > Date.now());
     this.setInvites([{ id, url, expiresAt, usedBy: '' }, ...invites]);
@@ -410,6 +417,12 @@ export class GuestCamService extends Service {
     );
     this.relay.send(from, { event: 'invite_pending' });
 
+    // The ID is the digest of the code, so only the one who got the link can match it
+    if (this.friendInvites.delete(inviteId)) {
+      await this.approveGuest(from);
+      return;
+    }
+
     guest.notificationId = this.notificationsService.push({
       type: ENotificationType.SUCCESS,
       lifeTime: -1,
@@ -449,12 +462,21 @@ export class GuestCamService extends Service {
     return feeds;
   }
 
+  /** Asks guests for a smaller picture (1 or 2), or the normal one (0). */
+  setPictureLevel(level: number) {
+    this.pictureLevel = level;
+    this.approvedGuests.forEach(guest =>
+      this.relay.send(guest.id, { event: 'picture_level', level }),
+    );
+  }
+
   private sendGrant(guest: IGuestConnection) {
     this.relay.send(guest.id, {
       event: 'web_grant',
       publish: { stream: guest.credentials.stream, token: guest.credentials.publishToken },
       feeds: this.feedsFor(guest),
       visible: guest.visible,
+      picture_level: this.pictureLevel,
     });
   }
 
@@ -616,6 +638,7 @@ export class GuestCamService extends Service {
       this.forgetGuest(guest);
     });
     this.removedGuests.clear();
+    this.friendInvites.clear();
     this.setInvites([]);
     this.relay.stop();
   }

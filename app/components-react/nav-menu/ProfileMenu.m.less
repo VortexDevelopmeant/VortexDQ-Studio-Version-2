@@ -1,0 +1,75 @@
+@import '../../styles/index';
+
+.menu {
+  width: 340px;
+  padding: 16px;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--paragraph);
+  cursor: default;
+  line-height: 1.4;
+  white-space: normal;
+
+  h4 {
+    margin: 12px 0 4px;
+  }
+
+  p {
+    margin: 4px 0 8px;
+  }
+
+  hr {
+    margin: 12px 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
+}
+
+.name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--title);
+}
+
+.list {
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  small {
+    display: block;
+    opacity: 0.75;
+  }
+}
+
+.online,
+.offline {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--icon);
+}
+
+.online {
+  background: var(--teal);
+}
+
+.error {
+  color: var(--red);
+}

@@ -1,5 +1,5 @@
 import * as remote from '@electron/remote';
-import { Tooltip } from 'antd';
+import { Dropdown, Tooltip } from 'antd';
 import cx from 'classnames';
 import { alertAsync } from 'components-react/modals';
 import { AuthModal } from 'components-react/shared/AuthModal';
@@ -15,6 +15,7 @@ import { $i } from 'services/utils';
 import { VORTEXDQ_SITE } from 'util/vortexdq-api';
 import { useVuex } from '../hooks';
 import { Services } from '../service-provider';
+import ProfileMenu from './ProfileMenu';
 import styles from './ToolsNav.m.less';
 import HelpTip from 'components-react/shared/HelpTip';
 import { EDismissable } from 'services/dismissables';
@@ -28,7 +29,6 @@ import { EDismissable } from 'services/dismissables';
  */
 export function useToolsNav() {
   const {
-    UserService,
     SettingsService,
     UsageStatisticsService,
     WindowsService,
@@ -52,14 +52,15 @@ export function useToolsNav() {
   );
 
   const [showModal, setShowModal] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
 
-  // Style blockers hide the native display/chat surfaces so the log-out confirm
-  // modal can paint above them. Clearing is debounced by antd's 300ms fade so
+  // Style blockers hide the native display/chat surfaces so the profile menu and the
+  // log-out confirm modal can paint above them. Clearing is debounced by antd's 300ms fade so
   // the native surface doesn't paint over the modal mid-fade.
   const clearBlockersTimeout = useRef<number>();
   useEffect(() => {
-    if (showModal) {
+    if (showModal || showProfile) {
       window.clearTimeout(clearBlockersTimeout.current);
       updateStyleBlockers('main', true);
       return;
@@ -68,7 +69,7 @@ export function useToolsNav() {
       updateStyleBlockers('main', false);
     }, 300);
     return () => window.clearTimeout(clearBlockersTimeout.current);
-  }, [showModal]);
+  }, [showModal, showProfile]);
 
   useEffect(
     () => () => {
@@ -105,14 +106,9 @@ export function useToolsNav() {
     [],
   );
 
-  const handleAuth = () => {
-    if (signedIn) {
-      setShowModal(false);
-      VortexdqAccountService.actions.signOut();
-    } else {
-      WindowsService.actions.closeChildWindow();
-      UserService.actions.showLogin();
-    }
+  const logOut = () => {
+    setShowModal(false);
+    VortexdqAccountService.actions.signOut();
   };
 
   const toggleStudioMode = useCallback(() => {
@@ -235,24 +231,36 @@ export function useToolsNav() {
         wrapperClassName={styles.toolsNav}
       />
 
-      <MenuItem
-        data-testid="nav-auth"
-        wrapperClassName={styles.toolsNav}
-        onClick={() => (signedIn ? setShowModal(true) : handleAuth())}
-      >
+      <MenuItem data-testid="nav-auth" wrapperClassName={styles.toolsNav}>
         <div ref={profileRef} className={styles.userProfileAnchor}>
-          <Tooltip
-            title={
-              <div className={styles.userProfileTooltip}>{signedIn ? name : $t('Log In')}</div>
+          <Dropdown
+            trigger={['click']}
+            placement="bottomRight"
+            visible={showProfile}
+            onVisibleChange={setShowProfile}
+            getPopupContainer={() => document.getElementById('mainWrapper') as HTMLElement}
+            overlay={
+              <ProfileMenu
+                onClose={() => setShowProfile(false)}
+                onLogOut={() => setShowModal(true)}
+              />
             }
-            placement="left"
-            arrowPointAtCenter
-            getPopupContainer={() => profileRef.current as HTMLElement}
           >
-            <div className={styles.userProfile}>
-              <img className={styles.userProfileImage} src={$i('images/user.png')} />
+            <div>
+              <Tooltip
+                title={
+                  <div className={styles.userProfileTooltip}>{signedIn ? name : $t('Log In')}</div>
+                }
+                placement="left"
+                arrowPointAtCenter
+                getPopupContainer={() => profileRef.current as HTMLElement}
+              >
+                <div className={styles.userProfile}>
+                  <img className={styles.userProfileImage} src={$i('images/user.png')} />
+                </div>
+              </Tooltip>
             </div>
-          </Tooltip>
+          </Dropdown>
         </div>
       </MenuItem>
     </>
@@ -264,7 +272,7 @@ export function useToolsNav() {
         title={$t('Confirm')}
         prompt={$t('Are you sure you want to log out %{username}?', { username: name })}
         showModal={showModal}
-        handleAuth={handleAuth}
+        handleAuth={logOut}
         handleShowModal={setShowModal}
       />
       <div className={styles.loginTipAnchor}>

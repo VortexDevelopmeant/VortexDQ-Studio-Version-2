@@ -46,6 +46,8 @@ import { RealmService } from 'services/realm';
 import { StreamAvatarService } from 'services/stream-avatar/stream-avatar-service';
 import { NavigationService } from 'services/navigation';
 import { StreamingService } from 'services/streaming';
+import { FriendsService } from 'services/friends';
+import { StreamFixerService } from 'services/stream-fixer';
 import { VirtualWebcamService } from 'services/virtual-webcam';
 import { WebsocketService } from 'services/websocket';
 import { ObsModuleLoadNotificationsService } from 'services/obs-module-load-notifications-service';
@@ -114,6 +116,8 @@ export class AppService extends StatefulService<IAppState> {
   @Inject() private dualOutputService: DualOutputService;
   @Inject() private realmService: RealmService;
   @Inject() private streamAvatarService: StreamAvatarService;
+  @Inject() private friendsService: FriendsService;
+  @Inject() private streamFixerService: StreamFixerService;
   @Inject() private navigationService: NavigationService;
   @Inject() private streamingService: StreamingService;
   @Inject() private virtualWebcamService: VirtualWebcamService;
@@ -171,6 +175,8 @@ export class AppService extends StatefulService<IAppState> {
     startCameraStatusMonitoring(this.cameraStatusService);
 
     this.dismissablesService.initialize();
+    this.friendsService.start();
+    this.streamFixerService.start();
 
     electron.ipcRenderer.on('shutdown', () => {
       this.windowsService.hideMainWindow();

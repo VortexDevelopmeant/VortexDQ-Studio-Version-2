@@ -12,7 +12,7 @@
 
   var state = 'setup'; // setup, asking, live, ended
   var local = { video: null, audio: null, screen: null };
-  var camOn = true, micOn = true;
+  var camOn = true, micOn = true, onAir = false, pictureLevel = 0;
   var publisher = null, published = '', feeds = {};
   var socket = null, socketTimer = 0, askTimer = 0, refreshTimer = 0, tries = 0;
   var requestId = '', clientId = '';
@@ -74,7 +74,7 @@
     var pc = publisher && publisher.connection();
     if (pc) pc.getSenders().forEach(function (sender) {
       var next = sender.vdqKind === 'video' ? outgoingVideo() : outgoingAudio();
-      if (sender.track !== next) sender.replaceTrack(next).catch(function () {});
+      if (sender.track !== next) sender.replaceTrack(next).then(tuneQuality, function () {});
     });
     $('mic').textContent = micOn ? 'Mute mic' : 'Unmute mic';
     $('mic').setAttribute('aria-pressed', micOn);
@@ -221,10 +221,21 @@
     if (data.event === 'web_grant') goLive(data);
     if (data.event === 'feeds' && state === 'live') showFeeds(data.feeds);
     if (data.event === 'on_air' && state === 'live') tally(!!data.visible);
+    if (data.event === 'picture_level' && state === 'live') { pictureLevel = Number(data.level) || 0; tuneQuality(); }
     if (data.event === 'guest_removed') finish('The host ended your visit. Thanks for joining.');
   }
 
   /* ---------- show ---------- */
+
+  function tuneQuality() {
+    var pc = publisher && publisher.connection();
+    if (!pc) return;
+    var others = Object.keys(feeds).filter(function (stream) { return !feeds[stream].audioOnly; }).length;
+    var quality = window.VdqRtc.videoQuality(others + 1, onAir, !!local.screen, pictureLevel);
+    pc.getSenders().forEach(function (sender) {
+      if (sender.vdqKind === 'video') window.VdqRtc.limitVideo(sender, quality);
+    });
+  }
 
   function goLive(grant) {
     if (state === 'ended' || state === 'setup' || !grant.publish) return;
@@ -233,6 +244,7 @@
     $('form').hidden = true;
     $('leave').hidden = false;
     $('title').textContent = 'You are in';
+    pictureLevel = Number(grant.picture_level) || 0;
     tally(!!grant.visible);
     showFeeds(grant.feeds);
     // Same address: only the feeds changed, or this page asked again after a reconnect
@@ -251,6 +263,7 @@
     }, function (now, error) {
       if (state !== 'live') return;
       if (now === 'live') {
+        tuneQuality();
         status('The host sees and hears you. The light at the top turns red when you are on the stream.');
         send({ event: 'guest_status', state: 'live', detail: '' });
       } else {
@@ -260,7 +273,9 @@
     });
   }
 
-  function tally(onAir) {
+  function tally(visible) {
+    onAir = visible;
+    tuneQuality();
     $('tally').hidden = false;
     $('tally').classList.toggle('onair', onAir);
     $('tally-text').textContent = onAir ? 'On stream' : 'Backstage';
@@ -285,10 +300,11 @@
       caption.textContent = String(wanted[stream].name || 'Guest').slice(0, 80);
       tile.append(video, caption);
       $('tiles').append(tile);
-      feeds[stream] = { tile: tile, session: window.VdqRtc.play(stream, wanted[stream].token, video, function (now) {
+      feeds[stream] = { tile: tile, audioOnly: !!wanted[stream].audioOnly, session: window.VdqRtc.play(stream, wanted[stream].token, video, function (now) {
         if (now === 'blocked') $('sound').hidden = false;
       }, !!wanted[stream].audioOnly) };
     });
+    tuneQuality();
   }
 
   function finish(text, isError) {

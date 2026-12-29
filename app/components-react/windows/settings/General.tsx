@@ -17,6 +17,7 @@ export function GeneralSettings() {
   return (
     <div>
       <UpdateSettings />
+      <StreamFixerSettings />
       <LanguageSettings />
       <ExtraSettings />
       <ObsGenericSettingsForm page="General" />
@@ -60,6 +61,28 @@ function UpdateSettings() {
           </button>
         </div>
       </div>
+    </ObsSettingsSection>
+  );
+}
+
+function StreamFixerSettings() {
+  const { StreamFixerService } = Services;
+  const { enabled, level } = useRealmObject(StreamFixerService.state);
+
+  return (
+    <ObsSettingsSection title={$t('Stream fixer')}>
+      <CheckboxInput
+        label={$t('Fix lag automatically while streaming')}
+        value={enabled}
+        onChange={value => StreamFixerService.actions.setEnabled(value)}
+        name="stream-fixer"
+      />
+      <p>
+        {$t(
+          'Encodes on your graphics card when it can, lowers the bitrate while your internet is slow, and asks guests for a smaller picture while your computer is too busy. Your scenes stay as they are.',
+        )}
+      </p>
+      {level > 0 && <p>{$t('Guests are sending a smaller picture right now.')}</p>}
     </ObsSettingsSection>
   );
 }
