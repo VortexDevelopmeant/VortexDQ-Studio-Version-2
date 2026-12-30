@@ -1,9 +1,22 @@
-import { IArea, IClip, TLook } from './project';
+import { IPlacement, placementAt } from './curves';
+import { IEffect, TWipe } from './effects';
+import { IArea, IClip, ILayer, IPlaced, TLook } from './project';
 
 /**
  * Where the pictures go and what is done to their colors. The preview and the finished video both
  * use this, so they look the same.
  */
+
+export interface IDrawing {
+  effects: IEffect[];
+  placement: IPlacement;
+  /** Size of the picture when its scale is 1, in pixels of the result */
+  box: { width: number; height: number };
+  /** Seconds in the clip */
+  time: number;
+  ground: 'nothing' | 'black' | 'white';
+  wipe?: { name: TWipe; part: number };
+}
 
 export interface IPiece {
   /** Part of the file, 0 to 1 */
@@ -100,4 +113,31 @@ export function colors(clip: IClip): number[][] | null {
     });
     return [...mixed.map(x => x * c * clip.brightness), 0.5 - 0.5 * c];
   });
+}
+
+/** Effects and movement are made by the graphics card, everything else is faster without this */
+export const needsBaking = ({ effects, keys }: IClip) => effects.length > 0 || keys.length > 0;
+
+/** How to draw a clip or layer at this time. The preview uses this as well. */
+export function drawing(
+  { clip, from }: IPlaced,
+  time: number,
+  width: number,
+  height: number,
+  blend?: ILayer['blend'],
+): IDrawing {
+  const grounds = { normal: 'nothing', screen: 'black', add: 'black', multiply: 'white' } as const;
+  return {
+    effects: clip.effects,
+    placement: placementAt(clip.keys, clip.start + (time - from) * clip.speed),
+    box: blend ? layerSize(clip, width, height) : { width, height },
+    time: time - from,
+    ground: blend ? grounds[blend] : 'black',
+  };
+}
+
+/** A layer has no bars around it */
+export function layerSize(clip: IClip, width: number, height: number) {
+  const [piece] = pieces({ ...clip, fit: 'fit' }, width, height);
+  return { width: Math.max(2, piece.width), height: Math.max(2, piece.height) };
 }

@@ -1,21 +1,31 @@
-import { Button, Input, Select, Slider, Switch } from 'antd';
+import { Button, Input, message, Select, Slider, Switch } from 'antd';
 import { Services } from 'components-react/service-provider';
 import React, { PointerEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { $t } from 'services/i18n';
+import { IMoment } from 'services/video-editor/moments';
 import {
   changeClip,
+  changeLayer,
   IArea,
   IClip,
+  ILayer,
   IMedia,
   IProject,
   ISound,
   IText,
+  liftClip,
+  place,
+  placeLayer,
+  TBlend,
   TCaptionStyle,
   TFit,
   TLook,
   TMotion,
   TTransition,
 } from 'services/video-editor/project';
+import { cutOut } from 'services/video-editor/tools';
+import uuid from 'uuid/v4';
+import { EffectSettings, MoveSettings, wipeOptions } from './Effects';
 import { fileUrl } from './player';
 import { useEditor } from './useEditor';
 import styles from './VideoEditor.m.less';
@@ -29,7 +39,7 @@ export function Row(p: { label: string; children: ReactNode }) {
   );
 }
 
-function Range(p: {
+export function Range(p: {
   label: string;
   value: number;
   min: number;
@@ -67,11 +77,13 @@ export default function Properties(p: { onCaptions: () => void }) {
   const { project, selected } = editor;
   const clip = project.clips.find(({ id }) => id === selected);
   const text = project.texts.find(({ id }) => id === selected);
+  const layer = project.layers.find(({ id }) => id === selected);
   const sound = project.sounds.find(({ id }) => id === selected);
 
   if (clip) {
     return <ClipProperties clip={clip} isFirst={clip === project.clips[0]} {...p} />;
   }
+  if (layer) return <LayerProperties layer={layer} />;
   if (text) return <TextProperties text={text} />;
   if (sound) return <SoundProperties sound={sound} />;
   return <ProjectProperties project={project} />;
@@ -140,6 +152,11 @@ function ClipProperties(p: { clip: IClip; isFirst: boolean; onCaptions: () => vo
         onChange={saturation => update({ saturation }, 'saturation')}
       />
 
+      <EffectSettings
+        item={clip}
+        onChange={(effects, name) => update({ effects }, name && `effects ${name}`)}
+      />
+
       <h3>{$t('Motion')}</h3>
       <Row label={$t('Zoom')}>
         <Select
@@ -152,6 +169,17 @@ function ClipProperties(p: { clip: IClip; isFirst: boolean; onCaptions: () => vo
           ]}
         />
       </Row>
+      <MoveSettings
+        item={clip}
+        placed={place(editor.project.clips).find(other => other.clip === clip)}
+        onChange={(keys, name) => update({ keys }, name && `keys ${name}`)}
+      />
+      {media.kind === 'video' && (
+        <Row label={$t('Stop the shaking')}>
+          <Switch checked={clip.stabilize} onChange={stabilize => update({ stabilize })} />
+        </Row>
+      )}
+      {clip.stabilize && <p>{$t('You see this in the finished video, not here.')}</p>}
       {media.kind === 'video' && (
         <Row label={$t('Speed')}>
           <Select
@@ -176,6 +204,7 @@ function ClipProperties(p: { clip: IClip; isFirst: boolean; onCaptions: () => vo
                 { value: 'fadeblack', label: $t('Through black') },
                 { value: 'slideleft', label: $t('Slide') },
                 { value: 'wipeleft', label: $t('Wipe') },
+                ...wipeOptions(),
               ]}
             />
           </Row>
@@ -213,6 +242,10 @@ function ClipProperties(p: { clip: IClip; isFirst: boolean; onCaptions: () => vo
           {clip.volumes.some(volume => volume > 1) && (
             <p>{$t('Above 100% you only hear the difference in the finished video.')}</p>
           )}
+          <Row label={$t('Clear voices, less noise')}>
+            <Switch checked={clip.cleanSound} onChange={cleanSound => update({ cleanSound })} />
+          </Row>
+          {clip.cleanSound && <p>{$t('You hear this in the finished video, not here.')}</p>}
           <h3>{$t('Captions')}</h3>
           <Button onClick={p.onCaptions}>
             {clip.captions.length ? $t('Write captions again') : $t('Write captions')}
@@ -220,7 +253,114 @@ function ClipProperties(p: { clip: IClip; isFirst: boolean; onCaptions: () => vo
           {!!clip.captions.length && <CaptionWords clip={clip} />}
         </>
       )}
+
+      <h3>{$t('Tools')}</h3>
+      {media.kind === 'video' && (
+        <Work
+          label={$t('Cut at every new scene')}
+          action={async () => $t('%{count} cuts made', { count: await editor.cutScenes(clip.id) })}
+        />
+      )}
+      {!!media.audioTracks && (
+        <Work
+          label={$t('Take out silence')}
+          action={async () =>
+            $t('%{count} silent parts taken out', { count: await editor.cutSilences(clip.id) })
+          }
+        />
+      )}
+      {editor.project.clips.length > 1 && (
+        <Button onClick={() => editor.change(project => liftClip(project, clip.id))}>
+          {$t('Put on top of the video')}
+        </Button>
+      )}
     </>
+  );
+}
+
+/** A button for something that takes a while, and says how it went */
+function Work(p: { label: string; action: () => Promise<string> }) {
+  const [isBusy, setIsBusy] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => () => void (mounted.current = false), []);
+
+  async function start() {
+    setIsBusy(true);
+    try {
+      message.success(await p.action());
+    } catch (e: unknown) {
+      message.error((e as Error).message);
+    }
+    if (mounted.current) setIsBusy(false);
+  }
+
+  return (
+    <Button loading={isBusy} onClick={start}>
+      {p.label}
+    </Button>
+  );
+}
+
+function LayerProperties(p: { layer: ILayer }) {
+  const { layer } = p;
+  const editor = useEditor();
+
+  function update(patch: Partial<ILayer>, name = '') {
+    editor.change(project => changeLayer(project, layer.id, patch), name && `${layer.id} ${name}`);
+  }
+
+  return (
+    <>
+      <h3>{$t('Picture on top')}</h3>
+      <MoveSettings
+        item={layer}
+        placed={placeLayer(layer)}
+        isOpen
+        onChange={(keys, name) => update({ keys }, name && `keys ${name}`)}
+      />
+      <Row label={$t('Mix with what is below')}>
+        <Select
+          value={layer.blend}
+          onChange={(blend: TBlend) => update({ blend })}
+          options={[
+            { value: 'normal', label: $t('Normal') },
+            { value: 'screen', label: $t('Lighter (for fire, light, smoke)') },
+            { value: 'add', label: $t('Much lighter') },
+            { value: 'multiply', label: $t('Darker') },
+          ]}
+        />
+      </Row>
+      <EffectSettings
+        item={layer}
+        onChange={(effects, name) => update({ effects }, name && `effects ${name}`)}
+      />
+      {!!layer.media.audioTracks && (
+        <>
+          <h3>{$t('Sound')}</h3>
+          <Range
+            label={$t('Volume')}
+            value={layer.volume}
+            min={0}
+            max={1}
+            onChange={volume => update({ volume }, 'volume')}
+          />
+          <SyncButton id={layer.id} />
+        </>
+      )}
+    </>
+  );
+}
+
+function SyncButton(p: { id: string }) {
+  const editor = useEditor();
+  return (
+    <Work
+      label={$t('Match with the sound of the video')}
+      action={async () => {
+        await editor.sync(p.id);
+        return $t('Now at the same moment');
+      }}
+    />
   );
 }
 
@@ -228,10 +368,23 @@ function ClipProperties(p: { clip: IClip; isFirst: boolean; onCaptions: () => vo
 function CaptionWords(p: { clip: IClip }) {
   const { clip } = p;
   const editor = useEditor();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<'' | 'correct' | 'cut'>('');
+  const [chosen, setChosen] = useState<number[]>([]);
   const inside = clip.captions
     .map((word, index) => ({ word, index }))
     .filter(({ word }) => word.end > clip.start && word.start < clip.end);
+
+  function cut() {
+    const { captions } = clip;
+    const cuts: IMoment[] = chosen.map(index => {
+      const { start, end } = captions[index];
+      const next = captions[index + 1];
+      // The pause after a word goes with it, but not a long one
+      return { start, end: next && next.start - end < 0.5 ? Math.max(end, next.start) : end };
+    });
+    editor.change(project => cutOut(project, clip.id, cuts, uuid));
+    setChosen([]);
+  }
 
   function set(captions: IClip['captions'], name = '') {
     editor.change(project => changeClip(project, clip.id, { captions }), name);
@@ -239,9 +392,37 @@ function CaptionWords(p: { clip: IClip }) {
 
   return (
     <>
-      <Button onClick={() => setOpen(!open)}>{$t('Correct words')}</Button>
+      <Button onClick={() => setOpen(open === 'correct' ? '' : 'correct')}>
+        {$t('Correct words')}
+      </Button>
+      <Button onClick={() => setOpen(open === 'cut' ? '' : 'cut')}>{$t('Cut by text')}</Button>
       <Button onClick={() => set([])}>{$t('Remove captions')}</Button>
-      {open && (
+      {open === 'cut' && (
+        <>
+          <p>{$t('Click the words that should go. The video is cut with them.')}</p>
+          <div className={styles.words}>
+            {inside.slice(0, 1000).map(({ word, index }) => (
+              <button
+                key={index}
+                className={chosen.includes(index) ? styles.cutWord : undefined}
+                onClick={() =>
+                  setChosen(
+                    chosen.includes(index)
+                      ? chosen.filter(other => other !== index)
+                      : [...chosen, index],
+                  )
+                }
+              >
+                {word.text}
+              </button>
+            ))}
+          </div>
+          <Button type="primary" disabled={!chosen.length} onClick={cut}>
+            {$t('Cut out %{count} words', { count: chosen.length })}
+          </Button>
+        </>
+      )}
+      {open === 'correct' && (
         <div className={styles.words}>
           {inside.slice(0, 400).map(({ word, index }) => (
             <input
@@ -364,6 +545,7 @@ function SoundProperties(p: { sound: ISound }) {
       <Row label={$t('Fade in and out')}>
         <Switch checked={sound.fade} onChange={fade => update({ fade })} />
       </Row>
+      <SyncButton id={sound.id} />
     </>
   );
 }

@@ -1,0 +1,17 @@
+The video editor of VortexDQ Studio uses parts of these projects. VortexDQ Studio is free software
+under the GNU General Public License, version 3, and its source code is available at
+https://github.com/VortexDevelopmeant/VortexDQ-Studio-Version-2
+
+Kdenlive, https://kdenlive.org
+  wipes/*: made smaller from data/lumas/HD, by Massimo Stella, CC0-1.0
+  luts/*: from data/luts, CC0-1.0
+  Cutting by text and syncing by sound: Copyright (C) Jean-Baptiste Mardelle, Simon A. Eugster and
+  others, GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+
+MLT Multimedia Framework, https://www.mltframework.org
+  Color balance, waves, vignette, old film and the way wipes appear: Copyright (C) Meltytech, LLC,
+  Marco Gittler and others, LGPL-2.1-or-later
+
+Natron and openfx-misc, https://natrongithub.github.io
+  Green screen, star glow, god rays, directional blur, lens, film grain and motion curves:
+  Copyright (C) The Natron developers, INRIA and others, GPL-2.0-or-later

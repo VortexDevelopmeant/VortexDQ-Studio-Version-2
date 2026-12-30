@@ -1,13 +1,15 @@
+import { isWipe, WIPE_HEIGHT, WIPE_WIDTH } from './effects';
 import { BLUR, colors, DIM, IPiece, pieces } from './picture';
 import {
   clipSeconds,
   IClip,
-  IPlaced,
   IProject,
   ISound,
   IText,
   place,
+  placeLayer,
   projectSeconds,
+  TBlend,
 } from './project';
 import { IBox, TEXT_FADE } from './text';
 
@@ -25,6 +27,14 @@ export interface IDrawnCaptions {
   box: IBox;
 }
 
+/** Made by the graphics card before the rest, see `bake.ts` */
+export interface IPrepared {
+  /** Finished pictures of clips and layers, by their id */
+  baked: Map<string, string>;
+  /** How each wipe goes, by the id of the clip that comes in */
+  masks: Map<string, string>;
+}
+
 export interface IOutput {
   file: string;
   width: number;
@@ -39,18 +49,27 @@ const number = (value: number) => String(Math.round(value * 100000) / 100000);
 
 const BLUR_SIZE = 135;
 
-function pieceFilters(piece: IPiece) {
+/**
+ * Recordings have the colors of HD video. Without this, ffmpeg turns pictures and everything that was
+ * RGB for a moment into the ones of old televisions, which are a little different.
+ */
+const HD = 'out_color_matrix=bt709:out_range=tv';
+const HD_MARK = 'setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv';
+const toVideo = (format = 'yuv420p') => `scale=${HD},format=${format},${HD_MARK}`;
+
+function pieceFilters(piece: IPiece, isVideo: boolean) {
   const { from, width, height, blurred } = piece;
   const crop = `crop=iw*${number(from.width)}:ih*${number(from.height)}:iw*${number(
     from.x,
   )}:ih*${number(from.y)}`;
-  if (!blurred) return `${crop},scale=${width}:${height}:flags=bicubic,setsar=1`;
+  const colorful = isVideo ? `:${HD},format=yuv420p,${HD_MARK}` : '';
+  if (!blurred) return `${crop},scale=${width}:${height}:flags=bicubic${colorful},setsar=1`;
   // Blurring a small picture and making it big is much faster, and looks the same
   const small = (size: number) =>
     Math.max(2, Math.round((size * BLUR_SIZE) / Math.min(width, height) / 2) * 2);
   return `${crop},scale=${small(width)}:${small(height)},gblur=sigma=${
     BLUR_SIZE * BLUR
-  },scale=${width}:${height}:flags=bicubic,lutyuv=y=val*${DIM},setsar=1`;
+  },scale=${width}:${height}:flags=bicubic${colorful},lutyuv=y=val*${DIM},setsar=1`;
 }
 
 function colorFilters(clip: IClip) {
@@ -64,23 +83,45 @@ function colorFilters(clip: IClip) {
   return `,format=gbrp,colorchannelmixer=${mixed.join(':')},lutrgb=${added.join(':')}`;
 }
 
+/** Reads a part of a file */
+function clipInput(clip: IClip, output: IOutput) {
+  const { path, kind, codec } = clip.media;
+  const length = number(clip.end - clip.start);
+  if (kind === 'image') {
+    return ['-loop', '1', '-framerate', String(output.fps), '-t', length, '-i', path];
+  }
+  return [
+    ...(output.hardwareDecoding ? ['-hwaccel', 'auto'] : []),
+    ...(codec === 'hevc' ? ['-c:v', 'hevc_cuvid'] : []),
+    ...['-ss', number(clip.start), '-t', length, '-i', path],
+  ];
+}
+
 /** The picture of one clip, exactly as long as it should be */
-function clipVideo({ clip }: IPlaced, input: number, output: IOutput, name: string): string[] {
+function clipVideo(
+  clip: IClip,
+  input: number,
+  output: IOutput,
+  name: string,
+  format = 'yuv420p',
+): string[] {
   const { width, height, fps } = output;
   const length = clipSeconds(clip);
   const all = pieces(clip, width, height);
-  const timed = `[${input}:v:0]setpts=PTS/${number(clip.speed)},fps=${fps}`;
+  const steady = clip.stabilize ? 'deshake=rx=32:ry=32:edge=mirror,' : '';
+  const timed = `[${input}:v:0]${steady}setpts=PTS/${number(clip.speed)},fps=${fps}`;
   const [first] = all;
   const isFull = all.length === 1 && first.width === width && first.height === height;
   const graph: string[] = [];
   if (isFull) {
-    graph.push(`${timed},${pieceFilters(first)}[${name}p]`);
+    // Layers can be transparent, so they stay as they are
+    graph.push(`${timed},${pieceFilters(first, format === 'yuv420p')}[${name}p]`);
   } else {
     const parts = all.map((_, i) => `[${name}s${i}]`);
     graph.push(`${timed},split=${all.length}${parts.join('')}`);
     graph.push(`color=black:s=${width}x${height}:r=${fps}:d=${number(length)}[${name}b0]`);
     all.forEach((piece, i) => {
-      graph.push(`${parts[i]}${pieceFilters(piece)}[${name}f${i}]`);
+      graph.push(`${parts[i]}${pieceFilters(piece, true)}[${name}f${i}]`);
       const next = i === all.length - 1 ? `${name}p` : `${name}b${i + 1}`;
       graph.push(`[${name}b${i}][${name}f${i}]overlay=${piece.x}:${piece.y}[${next}]`);
     });
@@ -97,14 +138,52 @@ function clipVideo({ clip }: IPlaced, input: number, output: IOutput, name: stri
     );
     last = `${name}m`;
   }
+  const mixed = colorFilters(clip);
+  const changed = mixed && format === 'yuv420p' ? `${mixed},${toVideo()}` : mixed;
   // The last picture stays when the file is a little shorter than it says
   graph.push(
-    `[${last}]tpad=stop=-1:stop_mode=clone,trim=duration=${number(length)}${colorFilters(
-      clip,
-    )},format=yuv420p,setsar=1,fps=${fps},settb=1/${fps}[${name}]`,
+    `[${last}]tpad=stop=-1:stop_mode=clone,trim=duration=${number(length)}${changed}${
+      format === 'yuv420p' ? '' : `,format=${format}`
+    },setsar=1,fps=${fps},settb=1/${fps}[${name}]`,
   );
   return graph;
 }
+
+const FINE = ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '10'];
+
+/** The first half of baking: gives every picture of a clip to the graphics card */
+export const unbakedArgs = (clip: IClip, output: IOutput) => [
+  ...['-v', 'error', '-nostdin'],
+  ...clipInput(clip, output),
+  ...['-filter_complex', clipVideo(clip, 0, output, 'v', 'rgba').join(';')],
+  ...['-map', '[v]', '-frames:v', String(frameCount(clip, output.fps))],
+  ...['-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1'],
+];
+
+export const frameCount = (clip: IClip, fps: number) =>
+  Math.max(1, Math.round(clipSeconds(clip) * fps));
+
+/**
+ * The second half: takes them back. Video files have no transparency, so that is a second picture
+ * below the first one.
+ */
+export const bakedArgs = (output: IOutput, hasAlpha: boolean) => [
+  ...['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba'],
+  ...['-s', `${output.width}x${output.height}`, '-r', String(output.fps), '-i', 'pipe:0'],
+  '-filter_complex',
+  hasAlpha
+    ? `[0:v]split[a][b];[a]format=rgb24,${toVideo()}[c];` +
+      `[b]alphaextract,${toVideo()}[m];[c][m]vstack[v]`
+    : `[0:v]format=rgb24,${toVideo()}[v]`,
+  ...['-map', '[v]', ...FINE, output.file],
+];
+
+const BLENDS: Record<TBlend, string> = {
+  normal: '',
+  screen: 'screen',
+  add: 'addition',
+  multiply: 'multiply',
+};
 
 function speedFilters(speed: number) {
   // One filter does not go below a half
@@ -112,10 +191,13 @@ function speedFilters(speed: number) {
   return `,atempo=0.5,atempo=${number(speed * 2)}`;
 }
 
+// Steady noise, rumble and then the differences between quiet and loud voices
+const CLEAN = ',highpass=f=80,afftdn=nr=18:nf=-40:tn=1,dynaudnorm=f=250:g=15:m=8:p=0.9';
+
 const AUDIO = 'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo';
 
 /** All audio tracks of one clip, mixed at their own volume */
-function clipAudio({ clip }: IPlaced, input: number, name: string): string[] {
+function clipAudio(clip: IClip, input: number, name: string): string[] {
   const length = number(clipSeconds(clip));
   const heard = clip.volumes
     .map((volume, track) => ({ volume, track }))
@@ -132,7 +214,7 @@ function clipAudio({ clip }: IPlaced, input: number, name: string): string[] {
   // Without a short fade there is a click at every cut
   return [
     ...tracks,
-    `${mix}amix=inputs=${heard.length}:normalize=0${speedFilters(
+    `${mix}amix=inputs=${heard.length}:normalize=0${clip.cleanSound ? CLEAN : ''}${speedFilters(
       clip.speed,
     )},apad,atrim=duration=${length},afade=t=in:d=0.01,afade=t=out:st=${number(
       Math.max(0, clipSeconds(clip) - 0.01),
@@ -140,7 +222,7 @@ function clipAudio({ clip }: IPlaced, input: number, name: string): string[] {
   ];
 }
 
-function soundFilters(sound: ISound, input: number, name: string) {
+function soundFilters(sound: Omit<ISound, 'id'>, input: number, name: string) {
   const length = sound.end - sound.start;
   const fade = Math.min(1.5, length / 2);
   const fades = sound.fade
@@ -161,6 +243,7 @@ export function render(
   output: IOutput,
   texts: IDrawnText[],
   drawnCaptions: IDrawnCaptions | null,
+  { baked, masks }: IPrepared,
 ) {
   const placed = place(project.clips);
   const inputs: string[] = [];
@@ -172,32 +255,55 @@ export function render(
     return count - 1;
   };
 
-  placed.forEach((item, i) => {
-    const { clip } = item;
-    const { path, kind } = clip.media;
-    const length = number(clip.end - clip.start);
-    const input =
-      kind === 'image'
-        ? addInput('-loop', '1', '-framerate', String(output.fps), '-t', length, '-i', path)
-        : addInput(
-            ...(output.hardwareDecoding ? ['-hwaccel', 'auto'] : []),
-            ...(clip.media.codec === 'hevc' ? ['-c:v', 'hevc_cuvid'] : []),
-            ...['-ss', number(clip.start), '-t', length, '-i', path],
-          );
-    graph.push(...clipVideo(item, input, output, `v${i}`), ...clipAudio(item, input, `a${i}`));
+  const { fps } = output;
+  placed.forEach(({ clip }, i) => {
+    const file = baked.get(clip.id);
+    if (file) {
+      const length = number(clipSeconds(clip));
+      graph.push(
+        `[${addInput('-i', file)}:v]tpad=stop=-1:stop_mode=clone,trim=duration=${length},` +
+          `format=yuv420p,setsar=1,fps=${fps},settb=1/${fps}[v${i}]`,
+      );
+    }
+    const isHeard = clip.volumes.some(volume => volume > 0);
+    const input = !file || isHeard ? addInput(...clipInput(clip, output)) : -1;
+    if (!file) graph.push(...clipVideo(clip, input, output, `v${i}`));
+    graph.push(...clipAudio(clip, input, `a${i}`));
   });
 
   // Every clip is added to what is there already
   let [video, audio] = ['v0', 'a0'];
   placed.slice(1).forEach(({ clip, from, overlap }, i) => {
     const [nextVideo, nextAudio] = [`v${i + 1}`, `a${i + 1}`];
-    if (overlap > 0) {
+    const soundsMixed = `[${audio}][${nextAudio}]acrossfade=d=${number(overlap)}[y${i}]`;
+    if (overlap > 0 && isWipe(clip.transition)) {
+      // Only the time that both are there is mixed, by a gray video of how much there is of each
+      const mask = addInput(
+        ...['-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${WIPE_WIDTH}x${WIPE_HEIGHT}`],
+        ...['-r', String(fps), '-i', masks.get(clip.id)],
+      );
+      const [start, end] = [number(from), number(from + overlap)];
+      const again = 'setpts=PTS-STARTPTS';
+      const { width, height } = output;
+      graph.push(
+        `[${video}]split[k${i}a][k${i}b]`,
+        `[${nextVideo}]split[k${i}c][k${i}d]`,
+        `[k${i}a]trim=end=${start},${again}[k${i}e]`,
+        `[k${i}b]trim=start=${start}:end=${end},${again},format=gbrp[k${i}f]`,
+        `[k${i}c]trim=end=${number(overlap)},${again},format=gbrp[k${i}g]`,
+        `[k${i}d]trim=start=${number(overlap)},${again}[k${i}h]`,
+        `[${mask}:v]scale=${width}:${height}:flags=bilinear,setsar=1,format=gbrp[k${i}m]`,
+        `[k${i}f][k${i}g][k${i}m]maskedmerge,${toVideo()},fps=${fps},setsar=1[k${i}n]`,
+        `[k${i}e][k${i}n][k${i}h]concat=n=3:v=1:a=0,fps=${fps},settb=1/${fps}[x${i}]`,
+        soundsMixed,
+      );
+    } else if (overlap > 0) {
       const length = number(overlap);
       graph.push(
         `[${video}][${nextVideo}]xfade=transition=${
           clip.transition
         }:duration=${length}:offset=${number(from)},settb=1/${output.fps}[x${i}]`,
-        `[${audio}][${nextAudio}]acrossfade=d=${length}[y${i}]`,
+        soundsMixed,
       );
     } else {
       graph.push(
@@ -206,6 +312,30 @@ export function render(
       );
     }
     [video, audio] = [`x${i}`, `y${i}`];
+  });
+
+  const layers = project.layers.filter(({ id }) => baked.has(id));
+  layers.forEach((layer, i) => {
+    const { from, to } = placeLayer(layer);
+    const input = addInput('-i', baked.get(layer.id));
+    const timing = `setpts=PTS+${number(from)}/TB`;
+    if (layer.blend === 'normal') {
+      graph.push(
+        `[${input}:v]split[l${i}a][l${i}b]`,
+        `[l${i}a]crop=iw:ih/2:0:0,format=yuva420p[l${i}c]`,
+        `[l${i}b]crop=iw:ih/2:0:ih/2,format=gray[l${i}m]`,
+        `[l${i}c][l${i}m]alphamerge,${timing}[l${i}]`,
+        `[${video}][l${i}]overlay=0:0:eof_action=pass[u${i}]`,
+      );
+    } else {
+      graph.push(
+        `[${video}]format=gbrp[l${i}a]`,
+        `[${input}:v]format=gbrp,setsar=1,${timing}[l${i}]`,
+        `[l${i}a][l${i}]blend=all_mode=${BLENDS[layer.blend]}:eof_action=pass:enable=` +
+          `'between(t,${number(from)},${number(to - 0.5 / fps)})',${toVideo()}[u${i}]`,
+      );
+    }
+    video = `u${i}`;
   });
 
   texts.forEach(({ text, file, box }, i) => {
@@ -219,7 +349,9 @@ export function render(
       ? `,fade=in:d=${fade}:alpha=1,fade=out:st=${number(length - Number(fade))}:d=${fade}:alpha=1`
       : '';
     graph.push(
-      `[${input}:v]format=rgba${fades},setpts=PTS+${number(text.start)}/TB[t${i}]`,
+      `[${input}:v]format=rgba${fades},${toVideo('yuva420p')},setpts=PTS+${number(
+        text.start,
+      )}/TB[t${i}]`,
       `[${video}][t${i}]overlay=${box.x}:${box.y}:eof_action=pass[w${i}]`,
     );
     video = `w${i}`;
@@ -229,14 +361,20 @@ export function render(
     const { file, box } = drawnCaptions;
     const input = addInput('-f', 'concat', '-safe', '0', '-i', file);
     graph.push(
-      `[${input}:v]format=rgba[c]`,
+      `[${input}:v]format=rgba,${toVideo('yuva420p')}[c]`,
       `[${video}][c]overlay=${box.x}:${box.y}:eof_action=pass[wc]`,
     );
     video = 'wc';
   }
 
-  if (project.sounds.length) {
-    const names = project.sounds.map((sound, i) => {
+  const sounds = [
+    ...project.sounds,
+    ...project.layers
+      .filter(({ media, volume }) => media.audioTracks && volume > 0)
+      .map(layer => ({ ...layer, fade: false })),
+  ];
+  if (sounds.length) {
+    const names = sounds.map((sound, i) => {
       const { media, start, end } = sound;
       const input = addInput('-ss', number(start), '-t', number(end - start), '-i', media.path);
       graph.push(soundFilters(sound, input, `s${i}`));
@@ -248,7 +386,10 @@ export function render(
     audio = 'ym';
   }
   // Several loud sounds together would be distorted
-  graph.push(`[${audio}]alimiter=limit=0.97:level=0[aout]`, `[${video}]format=yuv420p[vout]`);
+  graph.push(
+    `[${audio}]alimiter=limit=0.97:level=0[aout]`,
+    `[${video}]format=yuv420p,${HD_MARK}[vout]`,
+  );
 
   return {
     graph: graph.join(';\n'),
@@ -258,6 +399,8 @@ export function render(
       ...['-filter_complex_script', graphFile, '-map', '[vout]', '-map', '[aout]'],
       ...['-t', number(projectSeconds(project)), '-r', String(output.fps)],
       ...output.encoder,
+      ...['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709'],
+      ...['-color_range', 'tv'],
       ...['-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-f', 'mp4', output.file],
     ],
   };

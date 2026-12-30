@@ -3,10 +3,14 @@
  * undo is keeping the old one, and all of it can be tested.
  */
 
+import { IMoveKey } from './curves';
+import { IEffect, tidyEffect, TWipe } from './effects';
+
 export type TLook = 'none' | 'vivid' | 'warm' | 'cold' | 'gray' | 'faded';
 export type TMotion = 'none' | 'zoom-in' | 'zoom-out';
 export type TFit = 'fit' | 'blur' | 'fill' | 'camera';
-export type TTransition = 'none' | 'fade' | 'fadeblack' | 'slideleft' | 'wipeleft';
+export type TTransition = 'none' | 'fade' | 'fadeblack' | 'slideleft' | 'wipeleft' | TWipe;
+export type TBlend = 'normal' | 'screen' | 'add' | 'multiply';
 
 /** Part of a picture, 0 to 1 */
 export interface IArea {
@@ -59,6 +63,28 @@ export interface IClip {
   transitionSeconds: number;
   /** Seconds in the file, so they move and are cut with the clip */
   captions: IWord[];
+  effects: IEffect[];
+  /** Where the picture is. One stays the same, with more of them it moves. */
+  keys: IMoveKey[];
+  /** Takes out the shaking of a camera */
+  stabilize: boolean;
+  /** Takes out noise and makes voices equally loud */
+  cleanSound: boolean;
+}
+
+/** A picture or video on top of the clips */
+export interface ILayer {
+  id: string;
+  media: IMedia;
+  /** Seconds in the project */
+  at: number;
+  /** Seconds in the file */
+  start: number;
+  end: number;
+  volume: number;
+  blend: TBlend;
+  effects: IEffect[];
+  keys: IMoveKey[];
 }
 
 export interface IText {
@@ -97,6 +123,8 @@ export interface IProject {
   name: string;
   shape: '16:9' | '9:16' | '1:1' | '4:5';
   clips: IClip[];
+  /** The last one is on top */
+  layers: ILayer[];
   texts: IText[];
   sounds: ISound[];
   captionStyle: TCaptionStyle;
@@ -113,6 +141,7 @@ export const emptyProject = (id: string, name: string): IProject => ({
   name,
   shape: '16:9',
   clips: [],
+  layers: [],
   texts: [],
   sounds: [],
   captionStyle: 'words',
@@ -140,8 +169,24 @@ export function makeClip(id: string, media: IMedia): IClip {
     transition: 'none',
     transitionSeconds: 0.5,
     captions: [],
+    effects: [],
+    keys: [],
+    stabilize: false,
+    cleanSound: false,
   };
 }
+
+export const makeLayer = (id: string, media: IMedia, at: number): ILayer => ({
+  id,
+  media,
+  at,
+  start: 0,
+  end: media.kind === 'image' ? IMAGE_SECONDS : media.duration,
+  volume: 1,
+  blend: 'normal',
+  effects: [],
+  keys: [],
+});
 
 export const makeText = (id: string, text: string): IText => ({
   id,
@@ -186,6 +231,28 @@ export function place(clips: IClip[]): IPlaced[] {
   });
 }
 
+/** The same as for a clip, so a layer is drawn and played in the same way */
+export function placeLayer(layer: ILayer): IPlaced {
+  const { id, media, at, start, end, volume, effects, keys } = layer;
+  const volumes = Array.from({ length: media.audioTracks }, (_, i) => (i ? 0 : volume));
+  const clip = { ...makeClip(id, media), start, end, volumes, effects, keys };
+  return { clip, from: at, to: at + end - start, overlap: 0 };
+}
+
+/** Which line of the timeline each layer is on, so they are never on top of each other */
+export function layerRows(layers: ILayer[]): number[] {
+  const rows: ILayer[][] = [];
+  return layers.map(layer => {
+    const isFree = (other: ILayer) =>
+      other.at >= layer.at + layer.end - layer.start ||
+      other.at + other.end - other.start <= layer.at;
+    const found = rows.findIndex(row => row.every(isFree));
+    if (found >= 0) rows[found].push(layer);
+    else rows.push([layer]);
+    return found >= 0 ? found : rows.length - 1;
+  });
+}
+
 export function projectSeconds(project: IProject) {
   const placed = place(project.clips);
   return placed.length ? placed[placed.length - 1].to : 0;
@@ -213,6 +280,18 @@ export function changeClip(project: IProject, id: string, patch: Partial<IClip>)
     ...project,
     clips: project.clips.map(clip => (clip.id === id ? tidy({ ...clip, ...patch }) : clip)),
   };
+}
+
+export function changeLayer(project: IProject, id: string, patch: Partial<ILayer>): IProject {
+  const layers = project.layers.map(layer => {
+    if (layer.id !== id) return layer;
+    const changed = { ...layer, ...patch };
+    const longest = layer.media.kind === 'image' ? 3600 : layer.media.duration;
+    const start = clamp(changed.start, 0, longest - SHORTEST);
+    const end = clamp(changed.end, start + SHORTEST, longest);
+    return { ...changed, start, end, at: Math.max(0, changed.at) };
+  });
+  return { ...project, layers };
 }
 
 function tidy(clip: IClip): IClip {
@@ -248,12 +327,45 @@ export function moveClip(project: IProject, id: string, index: number): IProject
   return { ...project, clips };
 }
 
-/** Takes out a clip, text or sound */
+/** Takes a clip from the main line and puts it on top, at the same time */
+export function liftClip(project: IProject, id: string): IProject {
+  const placed = place(project.clips).find(({ clip }) => clip.id === id);
+  // Something has to stay below it
+  if (!placed || project.clips.length < 2) return project;
+  const { clip, from } = placed;
+  const { media, start, end, effects, keys } = clip;
+  const volume = Math.min(1, clip.volumes[0] ?? 0);
+  const layer = { ...makeLayer(id, media, from), start, end, volume, effects, keys };
+  const rest = removeItem(project, id);
+  return { ...rest, layers: [...project.layers, layer] };
+}
+
+/** Projects from before a setting existed get its usual value */
+export function completeProject(project: IProject): IProject {
+  const effects = (items?: IEffect[]) => (items ?? []).map(tidyEffect).filter(Boolean);
+  return {
+    ...emptyProject(project.id, project.name),
+    ...project,
+    clips: project.clips.map(clip => ({
+      ...makeClip(clip.id, clip.media),
+      ...clip,
+      effects: effects(clip.effects),
+    })),
+    layers: (project.layers ?? []).map(layer => ({
+      ...makeLayer(layer.id, layer.media, layer.at),
+      ...layer,
+      effects: effects(layer.effects),
+    })),
+  };
+}
+
+/** Takes out a clip, layer, text or sound */
 export function removeItem(project: IProject, id: string): IProject {
   const others = <T extends { id: string }>(items: T[]) => items.filter(item => item.id !== id);
   return {
     ...project,
     clips: others(project.clips),
+    layers: others(project.layers),
     texts: others(project.texts),
     sounds: others(project.sounds),
   };

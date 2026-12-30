@@ -20,7 +20,9 @@ class WebpackManifestChecksumPlugin {
       }
     });
 
-    compiler.hooks.done.tap('WebpackManifestChecksumPlugin', () => {
+    compiler.hooks.done.tap('WebpackManifestChecksumPlugin', stats => {
+      // There are no files then, and failing here would hide what went wrong
+      if (stats.hasErrors()) return;
       const manifestPath = path.join(OUTPUT_DIR, 'manifest.json');
       const content = fs.readFileSync(manifestPath);
       const parsed = JSON.parse(content.toString());
