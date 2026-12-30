@@ -111,10 +111,11 @@
   ; Download to the secure NSIS temp dir (not user-writable) to prevent
   ; binary planting / privilege escalation if $INSTDIR is a world-writable path.
   InitPluginsDir
-  NSISdl::download https://aka.ms/vs/17/release/vc_redist.x64.exe "$PLUGINSDIR\vc_redist.x64.exe"
+  ; Both quiet: their own progress bar and window would be drawn over ours
+  NSISdl::download_quiet https://aka.ms/vs/17/release/vc_redist.x64.exe "$PLUGINSDIR\vc_redist.x64.exe"
 
   ${If} ${FileExists} `$PLUGINSDIR\vc_redist.x64.exe`
-    ExecWait '$PLUGINSDIR\vc_redist.x64.exe /passive /norestart' $1
+    ExecWait '$PLUGINSDIR\vc_redist.x64.exe /quiet /norestart' $1
 
     ; Benign codes - do NOT warn: 0 ok | 3010 ok+reboot | 1638 same-or-newer already installed | 1641 ok+reboot started
     ${If}    $1 != '0'

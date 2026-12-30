@@ -5,7 +5,7 @@
 ; The real buttons of the window sit outside of it, so Enter and Escape keep working.
 !include nsDialogs.nsh
 !include WinMessages.nsh
-!include StrContains.nsh
+!include FileFunc.nsh
 
 !define VDQ_W 740
 !define VDQ_H 460
@@ -161,21 +161,26 @@ Function vdqNext
   SendMessage $HWNDPARENT 0x408 1 0
 FunctionEnd
 
+; Makes the folder in $1 one of our own, because removing Studio removes the whole folder. Only the
+; exact name counts: "VortexDQ Studio Recordings" is somebody's folder and not ours.
+Function vdqOwnFolder
+  StrCpy $2 $1 1 -1
+  ${If} $2 == "\"
+    StrCpy $1 $1 -1
+  ${EndIf}
+  ${GetFileName} $1 $2
+  ${If} $2 != "${APP_FILENAME}"
+    StrCpy $1 "$1\${APP_FILENAME}"
+  ${EndIf}
+FunctionEnd
+
 Function vdqChooseFolder
   Pop $0
   nsDialogs::SelectFolderDialog "Where should VortexDQ Studio go?" "$INSTDIR"
   Pop $1
   ${If} $1 != "error"
   ${AndIf} $1 != ""
-    ; Always a folder of its own, because removing Studio removes the folder
-    ${StrContains} $2 "${APP_FILENAME}" $1
-    ${If} $2 == ""
-      StrCpy $2 $1 1 -1
-      ${If} $2 == "\"
-        StrCpy $1 $1 -1
-      ${EndIf}
-      StrCpy $1 "$1\${APP_FILENAME}"
-    ${EndIf}
+    Call vdqOwnFolder
     StrCpy $INSTDIR $1
     ${NSD_SetText} $vdqFolder $INSTDIR
   ${EndIf}
