@@ -107,19 +107,31 @@ public static class Screens {
     return found.ToArray();
   }
 
-  public static void ToBack(IntPtr window) { SetWindowPos(window, new IntPtr(1), 0, 0, 0, 0, 0x13); }
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern void mouse_event(uint flags, int x, int y, int data, IntPtr extra);
 
-  // How much of a picture is the pink of the window behind Studio, in percent. Four bytes per pixel.
-  public static double Pink(byte[] picture) {
-    int pink = 0;
-    for (int i = 0; i + 3 < picture.Length; i += 4)
-      if (picture[i] > 240 && picture[i + 1] < 15 && picture[i + 2] > 240) pink++;
-    return Math.Round(400.0 * pink / picture.Length, 1);
+  public static void PutBehind(IntPtr window, IntPtr other) { SetWindowPos(window, other, 0, 0, 0, 0, 0x13); }
+
+  public static void Click(int x, int y) {
+    SetCursorPos(x, y);
+    mouse_event(2, 0, 0, 0, IntPtr.Zero);
+    mouse_event(4, 0, 0, 0, IntPtr.Zero);
   }
+
+  // How much of a picture has a color of only full and empty parts, in percent. Four bytes per pixel.
+  public static double Share(byte[] picture, bool red, bool green, bool blue) {
+    int found = 0;
+    for (int i = 0; i + 3 < picture.Length; i += 4)
+      if (Is(picture[i], blue) && Is(picture[i + 1], green) && Is(picture[i + 2], red)) found++;
+    return Math.Round(400.0 * found / picture.Length, 1);
+  }
+
+  static bool Is(byte part, bool full) { return full ? part > 235 : part < 20; }
 }
 '@
 
-# Copies the screen with Stream Proof on and off, with a pink window behind Studio
+# Copies the screen with Stream Proof on and off, with a pink window behind Studio and a cyan picture
+# in the preview, which belongs to the video engine and not to Studio itself
 function Test-StreamProof {
   Add-Type -AssemblyName System.Windows.Forms, System.Drawing
   $behind = New-Object System.Windows.Forms.Form
@@ -129,9 +141,15 @@ function Test-StreamProof {
   $behind.StartPosition = 'Manual'
   $behind.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
   $behind.Show()
+  $app.Refresh()
+  $studio = $app.MainWindowHandle
 
-  function Measure-Pink([string] $name) {
-    [Screens]::ToBack($behind.Handle)
+  Use-Tool 'create_scene' @{ name = 'Cyan' } | Out-Null
+  Use-Tool 'switch_scene' @{ scene = 'Cyan' } | Out-Null
+  Use-Tool 'add_source' @{ type = 'color_source'; name = 'Cyan color'; settings = @{ color = 4294967040; width = 1920; height = 1080 } } | Out-Null
+
+  function Measure-Screen([string] $name) {
+    [Screens]::PutBehind($behind.Handle, $studio)
     foreach ($i in 1..20) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }
     Save-Screenshot $name
     $picture = New-Object System.Drawing.Bitmap (Join-Path $OutputDirectory "$name.png")
@@ -141,31 +159,41 @@ function Test-StreamProof {
     [System.Runtime.InteropServices.Marshal]::Copy($bits.Scan0, $bytes, 0, $bytes.Length)
     $picture.UnlockBits($bits)
     $picture.Dispose()
-    [Screens]::Pink($bytes)
+    @{ pink = [Screens]::Share($bytes, $true, $false, $true); preview = [Screens]::Share($bytes, $false, $true, $true) }
   }
   function Get-StudioWindows { [Screens]::Windows($app.Id) | Where-Object { $_ -match '\|Chrome_WidgetWin_1\|' } }
 
   try {
     # The setting was saved before Studio started, so its windows are hidden from the start
-    $atStart = Measure-Pink 'stream-proof-start'
+    $atStart = Measure-Screen 'stream-proof-start'
     $hidden = Get-StudioWindows
     Use-Tool 'set_stream_proof' @{ on = $false } | Out-Null
-    $off = Measure-Pink 'stream-proof-off'
+    $off = Measure-Screen 'stream-proof-off'
     $shown = Get-StudioWindows
     Use-Tool 'set_stream_proof' @{ on = $true } | Out-Null
-    $on = Measure-Pink 'stream-proof-on'
+    $on = Measure-Screen 'stream-proof-on'
     Use-Tool 'set_stream_proof' @{ on = $false } | Out-Null
+
+    # Closes the tip that covers the switches at the top
+    [Screens]::Click(938, 52)
+    [Screens]::PutBehind($behind.Handle, $studio)
+    Start-Sleep -Seconds 3
+    Save-Screenshot 'stream-proof-switches'
+    Use-Tool 'switch_scene' @{ scene = 'Scene' } | Out-Null
+    Use-Tool 'remove_scene' @{ scene = 'Cyan' } | Out-Null
   } finally {
     $behind.Close()
   }
   Write-Host "Stream Proof, windows at the start:`n$($hidden -join "`n")`nWindows when off:`n$($shown -join "`n")"
-  Write-Host "Stream Proof: the screen behind Studio is $atStart% visible at the start, $off% when off, $on% when on"
+  Write-Host "Stream Proof: at the start, off, on: behind Studio $($atStart.pink)%, $($off.pink)%, $($on.pink)%; preview $($atStart.preview)%, $($off.preview)%, $($on.preview)%"
   $open = @($hidden | Where-Object { $_ -match '^visible\|' -and $_ -notmatch '\|17\|' })
   if ($open) { throw "Stream Proof: this window is not hidden: $($open[0])" }
   if (-not @($hidden | Where-Object { $_ -match '^visible\|17\|' })) { throw 'Stream Proof: Studio has no hidden window' }
   if (@($shown | Where-Object { $_ -match '\|17\|' })) { throw 'Stream Proof: a window is still hidden after turning it off' }
-  if ($off -gt 60) { throw "Stream Proof: Studio does not cover the screen when off ($off%)" }
-  if ($atStart -lt $off + 35 -or [Math]::Abs($on - $atStart) -gt 3) { throw "Stream Proof: Studio is still in the picture ($atStart%, $on%)" }
+  if ($off.pink -gt 40) { throw "Stream Proof: Studio does not cover the screen when off ($($off.pink)%)" }
+  if ($atStart.pink -lt 85 -or $on.pink -lt 85) { throw "Stream Proof: Studio is still in the picture ($($atStart.pink)%, $($on.pink)%)" }
+  if ($atStart.preview -gt 0 -or $on.preview -gt 0) { throw "Stream Proof: the preview is still in the picture ($($atStart.preview)%, $($on.preview)%)" }
+  if ($env:SLD_TESTS_SKIP_ONBOARDING -and $off.preview -lt 2) { throw "Stream Proof: the preview was not there to test ($($off.preview)%)" }
 }
 
 # Works in the app the way an AI agent does, and puts our filters on a painting.
@@ -307,6 +335,7 @@ try {
   # --skip-update: the live feed may already offer a newer version than the one being tested.
   $started = Get-Date
   $env:ELECTRON_ENABLE_LOGGING = '1'
+  if ($From -ne '1.22.8.0') { $env:SLD_TESTS_SKIP_ONBOARDING = '1' } # one run keeps the welcome screen
   $env:VORTEXDQ_STUDIO_AGENT_KEY = 'ci-test' # lets this script work in the app like an AI agent
   New-Item -ItemType Directory -Force -Path $data | Out-Null
   [IO.File]::WriteAllText("$data\stream-proof.json", '{"on":true}')
