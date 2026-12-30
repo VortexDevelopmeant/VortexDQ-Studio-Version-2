@@ -124,6 +124,8 @@ public static class Screens {
     Click(point.X, point.Y);
   }
 
+  public static void MoveTo(int x, int y) { SetCursorPos(x, y); }
+
   public static void Click(int x, int y) {
     SetCursorPos(x, y);
     mouse_event(2, 0, 0, 0, IntPtr.Zero);
@@ -216,11 +218,15 @@ function Test-StreamProof {
 
     # The way a person does it. First closes the tip that covers the switches at the top.
     $clicked = $null
+    $hint = $null
     if ($env:SLD_TESTS_SKIP_ONBOARDING) {
       [Screens]::Click(938, 52)
       $null = Measure-Screen 'stream-proof-switches'
       [Screens]::Click(753, 52)
       $clicked = Measure-Screen 'stream-proof-clicked'
+      # The hint of a button is a window of its own, and must not be in the picture either
+      [Screens]::MoveTo(947, 52)
+      $hint = Measure-Screen 'stream-proof-hint'
       Use-Tool 'set_stream_proof' @{ on = $false } | Out-Null
     }
     Use-Tool 'switch_scene' @{ scene = 'Scene' } | Out-Null
@@ -230,7 +236,7 @@ function Test-StreamProof {
   }
   $report = "Stream Proof, windows at the start:`n$($hidden -join "`n")`nWindows when off:`n$($shown -join "`n")`nWindows when on again:`n$($hiddenAgain -join "`n")"
   $report += "`nStream Proof: at the start, off, on: behind Studio $($atStart.pink)%, $($off.pink)%, $($on.pink)%; preview $($atStart.preview)%, $($off.preview)%, $($on.preview)%"
-  $report += "`nOff again: $($offAgain.pink)%, preview $($offAgain.preview)%; clicked on: $($clicked.pink)%, preview $($clicked.preview)%"
+  $report += "`nOff again: $($offAgain.pink)%, preview $($offAgain.preview)%; clicked on: $($clicked.pink)%, preview $($clicked.preview)%; mouse on a button: $($hint.pink)%"
   Write-Host $report
   $report | Out-File "$OutputDirectory\stream-proof.txt"
   $open = @(@($hidden) + @($hiddenAgain) | Where-Object { $_ -match '^visible\|' -and $_ -notmatch '\|17\|' })
@@ -238,6 +244,7 @@ function Test-StreamProof {
   if (-not @($hidden | Where-Object { $_ -match '^visible\|17\|' })) { throw 'Stream Proof: Studio has no hidden window' }
   if (@($shown | Where-Object { $_ -match '^visible\|17\|' })) { throw 'Stream Proof: a window is still hidden after turning it off' }
   if ($clicked -and ($clicked.pink -lt 85 -or $clicked.preview -gt 0)) { throw "Stream Proof: clicking the switch did not hide Studio ($($clicked.pink)%, $($clicked.preview)%)" }
+  if ($clicked -and ([Math]::Min($clicked.pink, $hint.pink) -lt $on.pink - 0.5)) { throw "Stream Proof: the hint of a button is in the picture ($($clicked.pink)%, $($hint.pink)% instead of $($on.pink)%)" }
   if ($offAgain.pink -gt 40) { throw "Stream Proof: Studio did not come back ($($offAgain.pink)%)" }
   if ($off.pink -gt 40) { throw "Stream Proof: Studio does not cover the screen when off ($($off.pink)%)" }
   if ($atStart.pink -lt 85 -or $on.pink -lt 85) { throw "Stream Proof: Studio is still in the picture ($($atStart.pink)%, $($on.pink)%)" }
@@ -418,9 +425,10 @@ try {
   $shortcut = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\VortexDQ Studio.lnk"
   if (-not (Test-Path $shortcut)) { throw 'The Start menu shortcut is missing' }
 
-  $title = (Get-Process -Id $app.Id).MainWindowTitle
-  Write-Host "Main window: '$title'"
-  if (-not $title) { throw 'The main window is not visible' }
+  # Not MainWindowTitle: that can be the hint of a button under the mouse
+  $main = @([Screens]::Windows($app.Id) | Where-Object { $_ -match '^visible\|\d+\|Chrome_WidgetWin_1\|VortexDQ Studio' })
+  Write-Host "Main window: $main"
+  if (-not $main) { throw 'The main window is not visible' }
   if (Get-Process -Name 'crash-handler-process' -ErrorAction Ignore) { throw 'The Streamlabs crash program is running' }
   Save-Screenshot 'screen'
 

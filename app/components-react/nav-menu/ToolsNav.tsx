@@ -229,9 +229,7 @@ export function useToolsNav() {
       <MenuItem
         title={
           streamProof
-            ? $t(
-                'Only you can see Studio now. Screen shares, recordings and other programs can not.',
-              )
+            ? '' // It would be seen in screen shares, see `util/hide-tips`
             : $t(
                 'Hide Studio from screen shares, recordings and other programs. You keep seeing it.',
               )

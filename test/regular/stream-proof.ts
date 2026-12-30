@@ -3,6 +3,7 @@ import { EventEmitter } from 'events';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { hideTips } from '../../app/util/hide-tips';
 import { createStreamProof } from '../../app/util/stream-proof';
 
 class Win extends EventEmitter {
@@ -68,4 +69,44 @@ test('Stream Proof hides every window, also new ones, and remembers it', t => {
   t.false(setup(file).proof.isOn());
   t.deepEqual(logs, []);
   fs.rmSync(folder, { recursive: true });
+});
+
+class Part {
+  constructor(public title: string | null, public parentElement: Part | null = null) {}
+  getAttribute() {
+    return this.title;
+  }
+  setAttribute(_name: string, title: string) {
+    this.title = title;
+  }
+}
+
+test('Stream Proof takes the hints away under the mouse, and gives them back', t => {
+  const page = new EventEmitter();
+  const root = new EventEmitter();
+  let on = false;
+  const listen = (from: EventEmitter) => (name: string, run: () => void) => from.on(name, run);
+  hideTips(
+    { addEventListener: listen(page), documentElement: { addEventListener: listen(root) } } as any,
+    () => on,
+  );
+  const button = new Part('Settings');
+  const icon = new Part(null, button);
+  const other = new Part('Help');
+
+  page.emit('mouseover', { target: icon });
+  t.is(button.title, 'Settings');
+
+  on = true;
+  page.emit('mouseover', { target: icon });
+  t.is(button.title, '');
+  t.is(icon.title, null);
+
+  page.emit('mouseover', { target: other });
+  t.is(button.title, 'Settings');
+  t.is(other.title, '');
+
+  other.title = 'New help';
+  root.emit('mouseleave');
+  t.is(other.title, 'New help');
 });
