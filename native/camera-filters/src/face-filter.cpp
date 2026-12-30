@@ -344,7 +344,9 @@ obs_properties_t *properties(void *)
     // The numbers are saved with the scene and used in the effect: 20 and up reshape the face
     const std::pair<const char *, int> effects[] = {
         {"Sunglasses", 1}, {"Dog", 2},        {"Cat", 3},   {"Bunny", 4},     {"Crown", 5},  {"Moustache", 6},
-        {"Heart eyes", 7}, {"Clown", 8},      {"Big eyes", 20}, {"Big mouth", 21}, {"Alien", 22}, {"Funhouse", 23},
+        {"Heart eyes", 7}, {"Clown", 8},      {"Santa hat", 9}, {"Devil horns", 10}, {"Halo", 11}, {"Party hat", 12},
+        {"Round glasses", 13}, {"Pirate", 14}, {"Big eyes", 20}, {"Big mouth", 21}, {"Alien", 22}, {"Funhouse", 23},
+        {"Tiny face", 24}, {"Swirl", 25},
     };
     for (const auto &[name, value] : effects) obs_property_list_add_int(list, name, value);
     obs_properties_add_int_slider(p, "strength", "Strength (filters that reshape the face)", 0, 100, 1);

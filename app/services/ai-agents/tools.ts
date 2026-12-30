@@ -215,7 +215,7 @@ export class AgentTools {
     {
       name: 'list_filter_types',
       description:
-        'Filters a source can get. vortexdq_background_removal and vortexdq_face_filter are for webcams and guests.',
+        'Filters a source can get. vortexdq_background_removal, vortexdq_face_filter and vortexdq_camera_effects are for webcams and guests.',
       readOnly: true,
       args: { source: SOURCE },
       required: ['source'],

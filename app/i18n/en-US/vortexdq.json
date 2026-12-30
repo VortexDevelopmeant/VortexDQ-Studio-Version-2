@@ -222,5 +222,6 @@
   "You stream in %{size}. Set Output (Scaled) Resolution to 1920x1080 in Settings > Video.": "You stream in %{size}. Set Output (Scaled) Resolution to 1920x1080 in Settings > Video.",
   "Bitrate lowered from %{from} to %{to} Kbps. Kick cuts off streams above 8000.": "Bitrate lowered from %{from} to %{to} Kbps. Kick cuts off streams above 8000.",
   "%{name} keeps cutting off your stream, because the bitrate is too high.": "%{name} keeps cutting off your stream, because the bitrate is too high.",
-  "%{name} keeps cutting off your stream. Try a lower bitrate.": "%{name} keeps cutting off your stream. Try a lower bitrate."
+  "%{name} keeps cutting off your stream. Try a lower bitrate.": "%{name} keeps cutting off your stream. Try a lower bitrate.",
+  "Camera Effects": "Camera Effects"
 }

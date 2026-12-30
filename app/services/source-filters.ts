@@ -51,6 +51,7 @@ export type TSourceFilterType =
   | 'face_mask_filter'
   | 'vortexdq_background_removal'
   | 'vortexdq_face_filter'
+  | 'vortexdq_camera_effects'
   | 'invert_polarity_filter'
   | 'limiter_filter'
   | 'expander_filter'
@@ -238,6 +239,7 @@ export class SourceFiltersService extends StatefulService<IFiltersServiceState> 
       // Ours, see `native/camera-filters`
       { description: $t('Background Removal'), value: 'vortexdq_background_removal' },
       { description: $t('Face Filters'), value: 'vortexdq_face_filter' },
+      { description: $t('Camera Effects'), value: 'vortexdq_camera_effects' },
       { description: $t('Image Mask/Blend'), value: 'mask_filter_v2' },
       { description: $t('Crop/Pad'), value: 'crop_filter' },
       { description: $t('Gain'), value: 'gain_filter' },

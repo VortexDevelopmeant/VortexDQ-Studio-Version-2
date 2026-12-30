@@ -76,11 +76,11 @@ function Test-Agent {
   Use-Tool 'switch_scene' @{ scene = 'Agent test' } | Out-Null
 
   $picture = (Resolve-Path 'native/camera-filters/test/painting.jpg').Path
-  foreach ($filter in 'vortexdq_face_filter', 'vortexdq_background_removal') {
+  foreach ($filter in 'vortexdq_face_filter', 'vortexdq_background_removal', 'vortexdq_camera_effects') {
     Use-Tool 'add_source' @{ type = 'image_source'; name = $filter; settings = @{ file = $picture } } | Out-Null
     $added = Use-Tool 'add_filter' @{ source = $filter; type = $filter }
     Write-Host "$filter added: $($added.text)"
-    $x = if ($filter -eq 'vortexdq_face_filter') { 50 } else { 700 }
+    $x = @{ vortexdq_face_filter = 50; vortexdq_background_removal = 700; vortexdq_camera_effects = 1300 }[$filter]
     $placed = Use-Tool 'arrange_source' @{ source = $filter; x = $x; y = 50; height = 600 }
     Write-Host $placed.text
     Start-Sleep -Seconds 8
@@ -90,12 +90,12 @@ function Test-Agent {
 
   $log = Get-ChildItem "$data\node-obs\logs\*.txt" | Sort-Object LastWriteTime | Select-Object -Last 1
   if (-not (Select-String -Path $log.FullName -SimpleMatch -Pattern '[vortexdq-camera-filters] loaded' -Quiet)) { throw 'The camera filters were not loaded' }
-  $bad = @(Select-String -Path $log.FullName -Pattern 'camera-filters\].*(effect:|Oops|crash|failed)')
+  $bad = @(Select-String -Path $log.FullName -Pattern 'camera-filters\].*(effects?:|steady mask:|Oops|crash|failed)')
   if ($bad) { throw "Camera filters: $($bad[0].Line)" }
 
   Use-Tool 'set_auto_director' @{ game = 'Agent test'; on = $true } | Out-Null
   Use-Tool 'set_auto_director' @{ on = $false } | Out-Null
-  foreach ($filter in 'vortexdq_face_filter', 'vortexdq_background_removal') { Use-Tool 'remove_source' @{ source = $filter } | Out-Null }
+  foreach ($filter in 'vortexdq_face_filter', 'vortexdq_background_removal', 'vortexdq_camera_effects') { Use-Tool 'remove_source' @{ source = $filter } | Out-Null }
   Use-Tool 'remove_scene' @{ scene = 'Agent test' } | Out-Null
   Write-Host 'Agent test passed'
 }
