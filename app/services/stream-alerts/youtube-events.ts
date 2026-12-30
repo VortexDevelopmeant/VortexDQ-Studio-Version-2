@@ -5,7 +5,16 @@ export interface IYoutubeChatPart {
 }
 
 export type TYoutubeEvent =
-  | { kind: 'chat'; id: string; userId: string; name: string; parts: IYoutubeChatPart[] }
+  | {
+      kind: 'chat';
+      id: string;
+      userId: string;
+      name: string;
+      parts: IYoutubeChatPart[];
+      role: 'streamer' | 'mod' | '';
+      /** Written before Studio looked */
+      old?: boolean;
+    }
   | { kind: 'remove-message'; id: string }
   | { kind: 'remove-user'; userId: string }
   | { kind: 'superchat'; name: string; amount: string; message: string }
@@ -14,6 +23,11 @@ export type TYoutubeEvent =
   | { kind: 'ended' };
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
+
+function roleOf(author: any) {
+  if (author?.isChatOwner) return 'streamer';
+  return author?.isChatModerator ? 'mod' : '';
+}
 
 export function parseYoutubeMessage(item: any): TYoutubeEvent | null {
   const { snippet, authorDetails } = item ?? {};
@@ -27,6 +41,7 @@ export function parseYoutubeMessage(item: any): TYoutubeEvent | null {
         kind: 'chat',
         id: text(item.id),
         userId: text(authorDetails?.channelId),
+        role: roleOf(authorDetails),
         parts: [{ text: text(snippet.textMessageDetails?.messageText ?? snippet.displayMessage) }],
       };
     case 'superChatEvent':

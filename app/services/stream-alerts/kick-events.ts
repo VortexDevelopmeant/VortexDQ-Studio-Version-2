@@ -7,6 +7,7 @@ export type TKickEvent =
       userId: string;
       name: string;
       parts: { text: string; image?: string }[];
+      role: 'streamer' | 'mod' | '';
     }
   | { kind: 'follow'; name: string }
   | { kind: 'subscription'; name: string; months: number }
@@ -15,6 +16,12 @@ export type TKickEvent =
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const nameOf = (user: any) => text(user?.username) || 'Someone';
+
+function roleOf(user: any) {
+  const badges: any[] = Array.isArray(user?.identity?.badges) ? user.identity.badges : [];
+  if (badges.some(badge => badge?.type === 'broadcaster')) return 'streamer';
+  return badges.some(badge => badge?.type === 'moderator') ? 'mod' : '';
+}
 
 /** Kick writes emotes as [emote:123:name] */
 function splitEmotes(content: string) {
@@ -40,6 +47,7 @@ export function parseKickEvent(type: string, event: any): TKickEvent | null {
         userId: `kick-${event.sender?.user_id ?? ''}`,
         name: nameOf(event.sender),
         parts: splitEmotes(text(event.content)),
+        role: roleOf(event.sender),
       };
     case 'channel.followed':
       return { kind: 'follow', name: nameOf(event.follower) };

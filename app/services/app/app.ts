@@ -50,6 +50,9 @@ import { FriendsService } from 'services/friends';
 import { StreamFixerService } from 'services/stream-fixer';
 import { LiveCamerasService } from 'services/live-cameras';
 import { AutoDirectorService } from 'services/auto-director';
+import { ChatToolsService } from 'services/chat-tools';
+import { HighlightsService } from 'services/highlights';
+import { SubtitlesService } from 'services/subtitles';
 import { AiAgentsService } from 'services/ai-agents';
 import { VirtualWebcamService } from 'services/virtual-webcam';
 import { WebsocketService } from 'services/websocket';
@@ -123,6 +126,9 @@ export class AppService extends StatefulService<IAppState> {
   @Inject() private streamFixerService: StreamFixerService;
   @Inject() private liveCamerasService: LiveCamerasService;
   @Inject() private autoDirectorService: AutoDirectorService;
+  @Inject() private chatToolsService: ChatToolsService;
+  @Inject() private highlightsService: HighlightsService;
+  @Inject() private subtitlesService: SubtitlesService;
   @Inject() private aiAgentsService: AiAgentsService;
   @Inject() private navigationService: NavigationService;
   @Inject() private streamingService: StreamingService;
@@ -185,6 +191,9 @@ export class AppService extends StatefulService<IAppState> {
     this.streamFixerService.start();
     this.liveCamerasService.start();
     this.autoDirectorService.start();
+    this.chatToolsService.start();
+    this.highlightsService.start();
+    this.subtitlesService.start();
     this.aiAgentsService.start();
 
     electron.ipcRenderer.on('shutdown', () => {

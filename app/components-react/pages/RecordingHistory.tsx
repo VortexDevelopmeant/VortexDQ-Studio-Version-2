@@ -1,24 +1,19 @@
 import React, { useEffect, useMemo } from 'react';
 import cx from 'classnames';
 import * as remote from '@electron/remote';
-import { Tooltip } from 'antd';
+import { Tabs, Tooltip } from 'antd';
 import { $t } from 'services/i18n';
 import { ModalLayout } from 'components-react/shared/ModalLayout';
 import styles from './RecordingHistory.m.less';
+import Highlights from './Highlights';
 import AutoProgressBar from 'components-react/shared/AutoProgressBar';
-import { GetSLID } from 'components-react/highlighter/clips/Export/StorageUpload';
 import { ENotificationType } from 'services/notifications';
 import Scrollable from 'components-react/shared/Scrollable';
 import { Services } from '../service-provider';
 import { initStore, useController } from '../hooks/zustand';
 import { useVuex } from '../hooks';
 import Translate from 'components-react/shared/Translate';
-import uuid from 'uuid/v4';
-import { ENavMenuKey } from 'services/nav-menu';
-import { $i } from 'services/utils';
 import { IRecordingEntry, IUploadError } from 'services/recording-mode';
-import { EGame } from 'services/highlighter/models/ai-highlighter.models';
-import { ITempRecordingInfo } from 'services/highlighter/models/highlighter.models';
 import { confirmAsync, promptAction } from 'components-react/modals';
 import XPostForm, {
   buildXPostOptions,
@@ -39,10 +34,7 @@ import { platformLabels } from 'services/platforms';
 type TUploadPlatform = 'youtube' | 'twitter';
 
 interface IRecordingHistoryStore {
-  showSLIDModal: boolean;
-  showEditModal: boolean;
-  fileEdited: IRecordingEntry | null;
-  /** Set for the whole upload. platform is unset for the storage-backed editors, which open no post. */
+  /** Set for the whole upload */
   uploadModal: { platform?: TUploadPlatform; phase: 'uploading' | 'complete' | 'opening' } | null;
 }
 
@@ -53,19 +45,14 @@ const RecordingHistoryCtx = React.createContext<RecordingHistoryController | nul
 class RecordingHistoryController {
   private RecordingModeService = Services.RecordingModeService;
   private UserService = Services.UserService;
-  private SharedStorageService = Services.SharedStorageService;
+  private VideoEditorService = Services.VideoEditorService;
   private NotificationsService = Services.NotificationsService;
-  private HighlighterService = Services.HighlighterService;
-  private NavigationService = Services.NavigationService;
   private YoutubeService = Services.YoutubeService;
   private TwitterPlatformService = Services.TwitterPlatformService;
   private MagicLinkService = Services.MagicLinkService;
   private CustomizationService = Services.CustomizationService;
 
   store = initStore<IRecordingHistoryStore>({
-    showSLIDModal: false,
-    showEditModal: false,
-    fileEdited: null,
     uploadModal: null,
   });
 
@@ -81,21 +68,12 @@ class RecordingHistoryController {
     return this.UserService.views.linkedPlatforms.includes('twitter');
   }
 
-  get hasSLID() {
-    return !!this.UserService.views.auth?.slid?.id;
-  }
-
   get uploadInfo() {
     return this.RecordingModeService.state.uploadInfo;
   }
 
   get uploadOptions() {
     const opts = [
-      {
-        label: `${$t('Get highlights')}`,
-        value: 'highlighter',
-        icon: 'icon-highlighter',
-      },
       {
         label: $t('Edit'),
         value: 'edit',
@@ -127,31 +105,6 @@ class RecordingHistoryController {
     return opts;
   }
 
-  get editOptions() {
-    return [
-      {
-        value: 'videoeditor',
-        label: 'Video Editor',
-        description: $t('Edit video professionally from your browser with Video Editor'),
-        src: 'video-editor.png',
-      },
-      {
-        value: 'crossclip',
-        label: 'Cross Clip',
-        description: $t(
-          'Turn your videos into mobile-friendly short-form TikToks, Reels, and Shorts with Cross Clip',
-        ),
-        src: 'crossclip.png',
-      },
-      {
-        value: 'typestudio',
-        label: 'Podcast Edtior',
-        description: $t('Polish your videos with text-based and AI-powered Podcast Editor'),
-        src: 'podcast-editor.png',
-      },
-    ];
-  }
-
   postError(message: string) {
     this.NotificationsService.actions.push({
       message,
@@ -169,31 +122,10 @@ class RecordingHistoryController {
 
   handleSelect(recording: IRecordingEntry, platform: string) {
     if (this.isUploadInProgress()) return;
-    if (platform === 'highlighter') {
-      const tempRecordingInfo: ITempRecordingInfo = {
-        recordingPath: recording.filename,
-        streamInfo: { id: 'rec_' + uuid(), game: EGame.UNSET },
-        source: 'recordings-tab',
-      };
-      this.HighlighterService.setTempRecordingInfo(tempRecordingInfo);
-
-      this.NavigationService.actions.navigate('Highlighter', {}, ENavMenuKey.Highlighter);
-      return;
-    }
-
     if (platform === 'youtube') return this.askAndUploadToYoutube(recording);
     if (platform === 'x') return this.askAndUploadToX(recording);
     if (platform === 'remove') return this.removeEntry(recording.timestamp);
-    if (this.hasSLID) {
-      this.store.setState(s => {
-        s.showEditModal = true;
-        s.fileEdited = recording;
-      });
-    } else {
-      this.store.setState(s => {
-        s.showSLIDModal = true;
-      });
-    }
+    this.VideoEditorService.actions.open(recording.filename);
   }
 
   formattedTimestamp(timestamp: string) {
@@ -379,18 +311,6 @@ class RecordingHistoryController {
     this.setUploadModal(null);
   }
 
-  async uploadToStorage(filename: string, platform: string) {
-    if (this.isUploadInProgress()) return;
-    this.setUploadModal({ phase: 'uploading' });
-    try {
-      const id = await this.RecordingModeService.actions.return.uploadToStorage(filename, platform);
-      if (!id) return;
-      remote.shell.openExternal(this.SharedStorageService.views.getPlatformLink(platform, id));
-    } finally {
-      this.setUploadModal(null);
-    }
-  }
-
   removeEntry(timestamp: string) {
     this.RecordingModeService.actions.removeRecordingEntry(timestamp);
   }
@@ -408,7 +328,14 @@ export default function RecordingHistoryPage(p: { className?: string }) {
   const controller = useMemo(() => new RecordingHistoryController(), []);
   return (
     <RecordingHistoryCtx.Provider value={controller}>
-      <RecordingHistory className={p.className} />
+      <Tabs className={cx(styles.tabs, p.className)} defaultActiveKey="recordings">
+        <Tabs.TabPane key="recordings" tab={$t('Recordings')}>
+          <RecordingHistory />
+        </Tabs.TabPane>
+        <Tabs.TabPane key="highlights" tab={$t('Highlights')}>
+          <Highlights />
+        </Tabs.TabPane>
+      </Tabs>
     </RecordingHistoryCtx.Provider>
   );
 }
@@ -416,12 +343,10 @@ export default function RecordingHistoryPage(p: { className?: string }) {
 export function RecordingHistory(p: { className?: string }) {
   const controller = useController(RecordingHistoryCtx);
   const { formattedTimestamp, showFile, handleSelect, postError } = controller;
-  const aiHighlighterFeatureEnabled = Services.HighlighterService.aiHighlighterFeatureEnabled;
-  const { uploadInfo, uploadOptions, recordings, hasSLID } = useVuex(() => ({
+  const { uploadInfo, uploadOptions, recordings } = useVuex(() => ({
     recordings: controller.recordings,
     uploadOptions: controller.uploadOptions,
     uploadInfo: controller.uploadInfo,
-    hasSLID: controller.hasSLID,
   }));
 
   useEffect(() => {
@@ -449,26 +374,17 @@ export function RecordingHistory(p: { className?: string }) {
   function UploadActions(p: { recording: IRecordingEntry }) {
     return (
       <div className={styles.actionGroup}>
-        {uploadOptions
-          .map(option => {
-            if (option.value === 'highlighter' && !aiHighlighterFeatureEnabled) {
-              return null;
-            }
-            return (
-              <div
-                className={styles.action}
-                key={option.value}
-                style={{
-                  color: `var(--${option.value === 'edit' ? 'teal' : 'title'})`,
-                }}
-                onClick={() => handleSelect(p.recording, option.value)}
-              >
-                <i className={option.icon} />
-                <span>{option.label}</span>
-              </div>
-            );
-          })
-          .filter(Boolean)}
+        {uploadOptions.map(option => (
+          <div
+            className={styles.action}
+            key={option.value}
+            style={{ color: `var(--${option.value === 'edit' ? 'teal' : 'title'})` }}
+            onClick={() => handleSelect(p.recording, option.value)}
+          >
+            <i className={option.icon} />
+            <span>{option.label}</span>
+          </div>
+        ))}
       </div>
     );
   }
@@ -511,96 +427,6 @@ export function RecordingHistory(p: { className?: string }) {
         </Scrollable>
       </div>
       <ExportModal />
-      <EditModal />
-      {!hasSLID && <SLIDModal />}
-    </div>
-  );
-}
-
-function EditModal() {
-  const { store, editOptions, uploadToStorage } = useController(RecordingHistoryCtx);
-  const showEditModal = store.useState(s => s.showEditModal);
-  const recording = store.useState(s => s.fileEdited);
-
-  function close() {
-    store.setState(s => {
-      s.showEditModal = false;
-      s.fileEdited = null;
-    });
-  }
-
-  function editFile(platform: string) {
-    if (!recording) throw new Error('File not found');
-
-    uploadToStorage(recording.filename, platform);
-    close();
-  }
-
-  if (!showEditModal) return <></>;
-
-  return (
-    <div className={styles.modalBackdrop}>
-      <ModalLayout
-        hideFooter
-        wrapperStyle={{
-          width: '750px',
-          height: '320px',
-        }}
-        bodyStyle={{
-          width: '100%',
-          background: 'var(--section)',
-          position: 'relative',
-        }}
-      >
-        <>
-          <h2>{$t('Choose how to edit your recording')}</h2>
-          <i className={cx('icon-close', styles.closeIcon)} onClick={close} />
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-around' }}>
-            {editOptions.map(editOpt => (
-              <div
-                className={styles.editCell}
-                key={editOpt.value}
-                onClick={() => editFile(editOpt.value)}
-              >
-                <img src={$i(`images/products/${editOpt.src}`)} />
-                <span className={styles.editTitle}>{editOpt.label}</span>
-                <span>{editOpt.description}</span>
-              </div>
-            ))}
-          </div>
-        </>
-      </ModalLayout>
-    </div>
-  );
-}
-
-function SLIDModal() {
-  const { store } = useController(RecordingHistoryCtx);
-  const showSLIDModal = store.useState(s => s.showSLIDModal);
-
-  if (!showSLIDModal) return <></>;
-
-  function loginSuccess() {
-    store.setState({ showSLIDModal: false });
-  }
-
-  return (
-    <div className={styles.modalBackdrop}>
-      <ModalLayout
-        hideFooter
-        wrapperStyle={{
-          width: '450px',
-          height: '300px',
-        }}
-        bodyStyle={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          width: '100%',
-        }}
-      >
-        <GetSLID onLogin={loginSuccess} />
-      </ModalLayout>
     </div>
   );
 }

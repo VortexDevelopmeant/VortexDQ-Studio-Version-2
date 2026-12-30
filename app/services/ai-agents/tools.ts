@@ -16,6 +16,8 @@ import { SourceFiltersService, TSourceFilterType } from 'services/source-filters
 import { Source, SourcesService, TSourceType } from 'services/sources';
 import { StreamAlertsService } from 'services/stream-alerts';
 import { StreamingService } from 'services/streaming';
+import { SubtitlesService } from 'services/subtitles';
+import { VideoEditorService } from 'services/video-editor';
 import * as obs from '../../../obs-api';
 import type { ITool, IToolImage } from './protocol';
 
@@ -48,6 +50,8 @@ export class AgentTools {
   @Inject() private liveCamerasService: LiveCamerasService;
   @Inject() private autoDirectorService: AutoDirectorService;
   @Inject() private streamAlertsService: StreamAlertsService;
+  @Inject() private subtitlesService: SubtitlesService;
+  @Inject() private videoEditorService: VideoEditorService;
   @Inject() private videoSettingsService: VideoSettingsService;
   @Inject() private externalApiService: ExternalApiService;
 
@@ -215,7 +219,7 @@ export class AgentTools {
     {
       name: 'list_filter_types',
       description:
-        'Filters a source can get. vortexdq_background_removal and vortexdq_face_filter are for webcams and guests.',
+        'Filters a source can get. vortexdq_background_removal, vortexdq_face_filter and vortexdq_camera_effects are for webcams and guests, vortexdq_voice changes a voice.',
       readOnly: true,
       args: { source: SOURCE },
       required: ['source'],
@@ -416,6 +420,68 @@ export class AgentTools {
         });
         if (on !== undefined) this.autoDirectorService.setEnabled(on);
       },
+    },
+    {
+      name: 'set_subtitles',
+      description:
+        'Live subtitles of what the streamer says. The first time, it downloads a model.',
+      args: {
+        on: { type: 'boolean' },
+        spoken: { type: 'string', description: 'Language code like en, nb or es, or auto' },
+        shown: { type: 'string', description: 'Language code to translate to' },
+      },
+      run: async ({ on, spoken, shown }) => {
+        this.subtitlesService.updateSettings({
+          ...(spoken && { spoken }),
+          ...(shown && { shown }),
+        });
+        if (on === true) await this.subtitlesService.turnOn();
+        if (on === false) this.subtitlesService.turnOff();
+        const { status, problem } = this.subtitlesService.state;
+        return { status, problem };
+      },
+    },
+    {
+      name: 'edit_video',
+      description:
+        'Puts parts of videos together to one video, with captions and a title if wanted. It is also saved as a project in the video editor. Answers when the video is finished.',
+      args: {
+        clips: {
+          type: 'array',
+          description: 'In order: { file, start, end, look, fit, transition }. Times in seconds.',
+        },
+        output: { type: 'string', description: 'Full path of the .mp4 to make' },
+        shape: { type: 'string', description: '16:9, 9:16, 1:1 or 4:5. Default: 16:9' },
+        quality: { type: 'number', description: 'Shortest side: 720, 1080, 1440 or 2160' },
+        fps: { type: 'number', description: 'Default: 60' },
+        title: { type: 'string', description: 'Text on the first seconds' },
+        captions: {
+          type: 'string',
+          description: 'Language code to write captions in, or "spoken" for the spoken language',
+        },
+      },
+      required: ['clips', 'output'],
+      run: args => this.videoEditorService.editForAgent(args),
+    },
+    {
+      name: 'make_vertical_clips',
+      description:
+        'Finds the best moments of a recording and makes upright videos of them, next to the recording. Answers with the files when they are finished.',
+      args: {
+        file: { type: 'string', description: 'Full path of the recording' },
+        count: { type: 'number', description: 'How many, 1 to 10' },
+        seconds: { type: 'number', description: 'Length of each, 5 to 90' },
+        captions: { type: 'boolean' },
+      },
+      required: ['file'],
+      run: ({ file, count, seconds, captions }) =>
+        this.videoEditorService.makeVertical(file, {
+          count: Math.min(10, Math.max(1, Math.round(count ?? 3))),
+          seconds: Math.min(90, Math.max(5, seconds ?? 30)),
+          fit: 'blur',
+          camera: { x: 0, y: 0, width: 0.25, height: 0.25 },
+          captions: captions ? { spoken: 'auto', shown: '', quality: 'fast' } : null,
+        }),
     },
     {
       name: 'test_alert',

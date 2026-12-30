@@ -26,6 +26,9 @@ export class YoutubeChat {
   /** Why it stopped by itself, for example `quotaExceeded` */
   stopped = new Subject<string>();
 
+  /** For writing in the chat that is being followed */
+  chatId = '';
+
   private timers: number[] = [];
   /** Goes up when a broadcast starts or stops, so answers for the last one are dropped */
   private run = 0;
@@ -42,6 +45,7 @@ export class YoutubeChat {
 
   stop() {
     this.run += 1;
+    this.chatId = '';
     this.timers.forEach(timer => window.clearTimeout(timer));
     this.timers = [];
   }
@@ -58,7 +62,9 @@ export class YoutubeChat {
           const { items } = await this.request(
             `${API}/liveBroadcasts?part=snippet&id=${encodeURIComponent(broadcastId)}`,
           );
+          if (this.run !== run) return;
           chatId = items?.[0]?.snippet?.liveChatId ?? '';
+          this.chatId = chatId;
         }
         if (chatId) {
           const query = new URLSearchParams({
@@ -75,7 +81,9 @@ export class YoutubeChat {
           const isFirst = !page;
           events
             .filter((event: TYoutubeEvent) => !isFirst || event.kind === 'chat')
-            .forEach((event: TYoutubeEvent) => this.events.next(event));
+            .forEach((event: TYoutubeEvent) =>
+              this.events.next(isFirst && event.kind === 'chat' ? { ...event, old: true } : event),
+            );
           if (events.some((event: TYoutubeEvent) => event.kind === 'ended')) return;
 
           quiet = events.length ? 0 : quiet + 1;

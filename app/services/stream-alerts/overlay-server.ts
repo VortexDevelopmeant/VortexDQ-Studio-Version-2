@@ -3,7 +3,7 @@ import fs from 'fs';
 import http from 'http';
 import { AddressInfo } from 'net';
 import path from 'path';
-import { overlayPage, overlayScript, TOverlayKind } from './overlay-page';
+import { OVERLAY_KINDS, overlayPage, overlayScript, TOverlayKind } from './overlay-page';
 
 const PREFERRED_PORT = 17594;
 const KEY_STORAGE = 'VortexdqStudioOverlayKey';
@@ -38,10 +38,12 @@ export class OverlayServer {
   /**
    * @param getFiles the image and sound the user picked. Nothing else on disk is served.
    * @param onConnect events a page should get as soon as it connects
+   * @param onSongEnded called with the ID the song page got
    */
   constructor(
     private getFiles: () => { image: string; sound: string },
-    private onConnect: () => { event: string; data: object }[],
+    private onConnect: (kind: TOverlayKind) => { event: string; data: object }[],
+    private onSongEnded: (id: string) => void,
   ) {}
 
   async start() {
@@ -75,8 +77,8 @@ export class OverlayServer {
 
   /** Which overlay an address belongs to, also if it was saved with another port */
   static parseUrl(url: unknown): TOverlayKind | null {
-    const match = /^http:\/\/127\.0\.0\.1:\d+\/(alerts|chat)\?key=/.exec(String(url));
-    return match ? (match[1] as TOverlayKind) : null;
+    const match = /^http:\/\/127\.0\.0\.1:\d+\/(\w+)\?key=/.exec(String(url));
+    return OVERLAY_KINDS.find(kind => kind === match?.[1]) ?? null;
   }
 
   send(kind: TOverlayKind, event: string, data: object) {
@@ -113,18 +115,20 @@ export class OverlayServer {
     if (url.pathname === '/overlay.js') return send(200, 'text/javascript', overlayScript);
     if (url.searchParams.get('key') !== this.key) return send(403);
 
+    const page = OVERLAY_KINDS.find(kind => url.pathname === `/${kind}`);
+    if (page) return send(200, 'text/html; charset=utf-8', overlayPage(page));
+
     switch (url.pathname) {
-      case '/alerts':
-        return send(200, 'text/html; charset=utf-8', overlayPage('alerts'));
-      case '/chat':
-        return send(200, 'text/html; charset=utf-8', overlayPage('chat'));
+      case '/song-ended':
+        this.onSongEnded(url.searchParams.get('id') ?? '');
+        return send(204);
       case '/image':
         return this.sendFile(this.getFiles().image, response);
       case '/sound':
         return this.sendFile(this.getFiles().sound, response);
       case '/events':
         return this.addClient(
-          url.searchParams.get('kind') === 'chat' ? 'chat' : 'alerts',
+          OVERLAY_KINDS.find(kind => kind === url.searchParams.get('kind')) ?? 'alerts',
           response,
         );
       default:
@@ -137,7 +141,7 @@ export class OverlayServer {
     const client = { kind, response };
     this.clients.push(client);
     response.on('close', () => (this.clients = this.clients.filter(other => other !== client)));
-    this.onConnect().forEach(({ event, data }) =>
+    this.onConnect(kind).forEach(({ event, data }) =>
       response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
     );
   }

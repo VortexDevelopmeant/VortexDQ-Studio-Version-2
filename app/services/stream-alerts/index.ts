@@ -16,7 +16,8 @@ import { WindowsService } from 'services/windows';
 import { IEventSubEvent, IEventSubSubscription, TwitchEventSub } from './event-sub';
 import { KickChat } from './kick-chat';
 import { TKickEvent } from './kick-events';
-import { TOverlayKind } from './overlay-page';
+import { IChatMessage } from 'services/chat-tools/rules';
+import { OVERLAY_KINDS, TOverlayKind } from './overlay-page';
 import { OverlayServer } from './overlay-server';
 import { TYoutubeChatEvent, YoutubeChat } from './youtube-chat';
 
@@ -52,6 +53,12 @@ interface IAlert {
   amount?: number | string;
   months?: number;
   message?: string;
+}
+
+function twitchRole(badges: { set_id: string }[] | undefined) {
+  const has = (id: string) => (badges ?? []).some(badge => badge.set_id === id);
+  if (has('broadcaster')) return 'streamer';
+  return has('moderator') || has('lead_moderator') ? 'mod' : '';
 }
 
 class AlertTypeInfo extends RealmObject {
@@ -117,6 +124,14 @@ export class StreamAlertsService extends Service {
 
   /** Someone wrote something, on any platform */
   chatMessage = new Subject<void>();
+  /** A donation, raid or gift */
+  bigEvent = new Subject<void>();
+  /** The song widget has played this one */
+  songEnded = new Subject<string>();
+  /** Reads every message first. Says false when it should not be on the stream. */
+  chatFilter: ((message: IChatMessage) => boolean) | null = null;
+  /** What each widget shows now, for when its page is loaded again */
+  private widgets = new Map<TOverlayKind, object>();
 
   private settings: IAlertSettings;
   private queue: IAlert[] = [];
@@ -127,7 +142,11 @@ export class StreamAlertsService extends Service {
 
   private server = new OverlayServer(
     () => this.settings,
-    () => [{ event: 'look', data: { accent: this.settings.accent } }],
+    kind => [
+      { event: 'look', data: { accent: this.settings.accent } },
+      ...(this.widgets.has(kind) ? [{ event: 'widget', data: this.widgets.get(kind) }] : []),
+    ],
+    id => this.songEnded.next(id),
   );
 
   private eventSub = new TwitchEventSub((subscription, sessionId) =>
@@ -193,9 +212,7 @@ export class StreamAlertsService extends Service {
     localStorage.setItem(SETTINGS_STORAGE, JSON.stringify(this.settings));
     this.setState(patch);
     if (patch.accent) {
-      (['alerts', 'chat'] as const).forEach(kind =>
-        this.server.send(kind, 'look', { accent: patch.accent }),
-      );
+      OVERLAY_KINDS.forEach(kind => this.server.send(kind, 'look', { accent: patch.accent }));
     }
   }
 
@@ -246,8 +263,15 @@ export class StreamAlertsService extends Service {
     const scene = this.scenesService.views.activeScene;
     if (!scene) return;
 
-    const name = kind === 'chat' ? $t('Stream Chat') : $t('Stream Alerts');
-    const size = kind === 'chat' ? { width: 420, height: 700 } : { width: 900, height: 500 };
+    const { name, ...size } = {
+      alerts: { name: $t('Stream Alerts'), width: 900, height: 500 },
+      chat: { name: $t('Stream Chat'), width: 420, height: 700 },
+      top: { name: $t('Top Chatters'), width: 420, height: 320 },
+      giveaway: { name: $t('Giveaway'), width: 600, height: 240 },
+      countdown: { name: $t('Countdown'), width: 600, height: 240 },
+      songs: { name: $t('Song Requests'), width: 480, height: 350 },
+      subtitles: { name: $t('Subtitles'), width: 1400, height: 260 },
+    }[kind];
     scene.createAndAddSource(this.sourcesService.views.suggestName(name), 'browser_source', {
       ...size,
       url: this.server.getUrl(kind),
@@ -256,6 +280,12 @@ export class StreamAlertsService extends Service {
       shutdown: false,
       restart_when_active: false,
     });
+  }
+
+  /** Shows something on a widget, and again whenever its page is loaded */
+  showWidget(kind: TOverlayKind, data: object) {
+    this.widgets.set(kind, data);
+    this.server.send(kind, 'widget', data);
   }
 
   /** Saved sources hold the port of another session, or the key of another computer */
@@ -312,6 +342,7 @@ export class StreamAlertsService extends Service {
   }
 
   private enqueue(alert: IAlert, force = false) {
+    if (!force && ['gift', 'bits', 'superchat', 'raid'].includes(alert.type)) this.bigEvent.next();
     const type = this.settings.types.find(item => item.type === alert.type);
     if (!type || (!type.enabled && !force)) return;
 
@@ -355,6 +386,24 @@ export class StreamAlertsService extends Service {
         const key = /^\{(\w+)\}$/.exec(part)?.[1];
         return key && key in values ? { text: values[key], name: true } : { text: part };
       });
+  }
+
+  /* ---------- chat ---------- */
+
+  /** Where the streamer can write now */
+  get channels() {
+    return {
+      twitch: this.channelId,
+      kick: this.kickId,
+      youtubeChat: this.broadcastId ? this.youtubeChat.chatId : '',
+    };
+  }
+
+  private handleChat(message: IChatMessage) {
+    if (!message.old) this.chatMessage.next();
+    if (this.chatFilter && !this.chatFilter(message)) return;
+    const { platform, id, userId, name, parts } = message;
+    this.server.send('chat', 'chat', { platform, id, userId, name, parts });
   }
 
   /* ---------- events from Twitch ---------- */
@@ -446,9 +495,9 @@ export class StreamAlertsService extends Service {
       }
 
       case 'channel.chat.message':
-        this.chatMessage.next();
-        return this.server.send('chat', 'chat', {
+        return this.handleChat({
           platform: 'twitch',
+          role: twitchRole(event.badges),
           id: event.message_id,
           userId: event.chatter_user_id,
           name: event.chatter_user_name,
@@ -482,8 +531,8 @@ export class StreamAlertsService extends Service {
     switch (event.kind) {
       case 'chat': {
         const { id, userId, parts } = event;
-        this.chatMessage.next();
-        return this.server.send('chat', 'chat', { id, userId, name, parts, platform: 'kick' });
+        const role = userId === `kick-${this.kickId}` ? 'streamer' : event.role;
+        return this.handleChat({ id, userId, name, parts, role, platform: 'kick' });
       }
       case 'follow':
         this.enqueue({ name, type: 'follow' });
@@ -532,9 +581,8 @@ export class StreamAlertsService extends Service {
   private handleYoutubeEvent(event: TYoutubeChatEvent) {
     switch (event.kind) {
       case 'chat': {
-        const { id, userId, name, parts } = event;
-        this.chatMessage.next();
-        return this.server.send('chat', 'chat', { id, userId, name, parts, platform: 'youtube' });
+        const { id, userId, name, parts, role, old } = event;
+        return this.handleChat({ id, userId, name, parts, role, old, platform: 'youtube' });
       }
       case 'remove-message':
         return this.server.send('chat', 'chat-remove', { id: event.id });

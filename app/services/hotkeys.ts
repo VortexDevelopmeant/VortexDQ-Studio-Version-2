@@ -5,6 +5,7 @@ import { TransitionsService } from 'services/transitions';
 import { KeyListenerService } from 'services/key-listener';
 import { MarkersService } from 'services/markers';
 import { ScreenshotService } from 'services/screenshot';
+import { HighlightsService } from 'services/highlights';
 import { Inject } from 'services/core/injector';
 import { StatefulService, mutation, ServiceHelper } from 'services';
 import defer from 'lodash/defer';
@@ -53,6 +54,10 @@ function getVirtualCameraService(): VirtualWebcamService {
 
 function getMarkersService(): MarkersService {
   return MarkersService.instance;
+}
+
+function getHighlightsService(): HighlightsService {
+  return HighlightsService.instance;
 }
 
 function getScreenshotService(): ScreenshotService {
@@ -176,6 +181,16 @@ const GENERAL_ACTIONS: HotkeyGroup = {
     name: 'SAVE_REPLAY',
     description: () => $t('Save Replay'),
     down: () => getStreamingService().saveReplay(),
+  },
+  SAVE_HIGHLIGHT: {
+    name: 'SAVE_HIGHLIGHT',
+    description: () => $t('Save the last 30 seconds as a highlight'),
+    down: () => getHighlightsService().keep(30),
+  },
+  SHOW_REPLAY: {
+    name: 'SHOW_REPLAY',
+    description: () => $t('Show the last 30 seconds again on the stream'),
+    down: () => getHighlightsService().showOnStream(30),
   },
   SPLIT_FILE: {
     name: 'SPLIT_FILE',

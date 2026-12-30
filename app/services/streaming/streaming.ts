@@ -1,4 +1,5 @@
 import Vue from 'vue';
+import { fitsKick, kickBitrate } from 'services/platforms/kick-limits';
 import { mutation, StatefulService } from 'services/core/stateful-service';
 import {
   EOutputCode,
@@ -577,6 +578,7 @@ export class StreamingService
     // services; `rtmp_custom` platforms like Kick otherwise start and then reconnect forever.
     // Checked again after the optimized profile is applied, since that can change the encoder.
     this.throwIfPlatformCodecIncompatible(platforms);
+    this.throwIfTooBigForKick(platforms);
 
     /**
      * SET PLATFORM STREAM SETTINGS
@@ -839,6 +841,9 @@ export class StreamingService
       // Validate the encoder that will actually start.
       this.throwIfPlatformCodecIncompatible(platforms);
     }
+
+    // After the optimized settings, which can raise the bitrate
+    this.applyKickBitrate(platforms);
 
     // start video transmission
     try {
@@ -4537,6 +4542,45 @@ export class StreamingService
     const error = createStreamError('PLATFORM_UNSUPPORTED_CODEC', { platform }, details);
     this.setError(error, platform);
     throwStreamError('PLATFORM_UNSUPPORTED_CODEC', { platform }, details);
+  }
+
+  private throwIfTooBigForKick(platforms: TPlatform[]) {
+    if (!platforms.includes('kick')) return;
+    const display = this.views.isDualOutputMode
+      ? this.views.getPlatformDisplayType('kick')
+      : 'horizontal';
+    const { outputWidth, outputHeight } = this.videoSettingsService.outputResolutions[display];
+    if (!outputWidth || !outputHeight || fitsKick(outputWidth, outputHeight)) return;
+
+    const details = $t(
+      'You stream in %{size}. Set Output (Scaled) Resolution to 1920x1080 in Settings > Video.',
+      { size: `${outputWidth}x${outputHeight}` },
+    );
+    const error = createStreamError('KICK_RESOLUTION', { platform: 'kick' }, details);
+    this.setError(error, 'kick');
+    throwStreamError('KICK_RESOLUTION', { platform: 'kick' }, details);
+  }
+
+  private applyKickBitrate(platforms: TPlatform[]) {
+    if (!platforms.includes('kick')) return;
+    const { bitrate, rateControl } = this.outputSettingsService.getSettings().streaming;
+
+    // The other kinds go over the bitrate whenever they like
+    if (rateControl && rateControl !== 'CBR') {
+      this.settingsService.setSettingValue('Output', 'rate_control', 'CBR');
+    }
+
+    const lower = kickBitrate(bitrate);
+    if (!lower) return;
+    this.outputSettingsService.setSettings({ streaming: { bitrate: lower } });
+    this.notificationsService.push({
+      type: ENotificationType.INFO,
+      lifeTime: 15 * 1000,
+      message: $t('Bitrate lowered from %{from} to %{to} Kbps. Kick cuts off streams above 8000.', {
+        from: bitrate,
+        to: lower,
+      }),
+    });
   }
 
   getStreamingInstance(): ISimpleStreaming | IAdvancedStreaming | null {

@@ -1,0 +1,58 @@
+@import '../../styles/index';
+
+.page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 16px 24px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.grow {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.select {
+  flex: none;
+  width: 170px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+  padding: 16px 0;
+}
+
+.card {
+  min-width: 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--section);
+
+  video {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    margin-bottom: 8px;
+    border-radius: 4px;
+    background: #000;
+  }
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}

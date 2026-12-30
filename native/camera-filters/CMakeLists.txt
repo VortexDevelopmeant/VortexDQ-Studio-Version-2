@@ -14,12 +14,15 @@ FetchContent_MakeAvailable(background yunet)
 
 set(BGR "${background_SOURCE_DIR}/src")
 set(MPLS "${BGR}/BackgroundRemoval/MediaPipeLandscapeShader")
+include(background-changes.cmake)
 file(GLOB BGR_LOCALES "${BGR}/PluginLocale/*.cpp")
 
 add_library(vortexdq-camera-filters MODULE
   src/plugin.cpp
   src/face-filter.cpp
   src/face-detector.cpp
+  src/look-filter.cpp
+  src/voice-filter.cpp
   "${BGR}/BackgroundRemoval/BackgroundImage/BackgroundImage.cpp"
   "${BGR}/BackgroundRemoval/FilterContext.cpp"
   "${MPLS}/MPLSCompositor.cpp"

@@ -92,6 +92,11 @@ export const errorTypes = {
       );
     },
   },
+  KICK_RESOLUTION: {
+    get message() {
+      return $t('Kick does not accept more than 1080p.');
+    },
+  },
   MULTISTREAM_BITRATE: {
     get message() {
       return $t('Your bitrate is too high for multistreaming. Lower it in the Output settings.');

@@ -1,5 +1,6 @@
 import test from 'ava';
 import { kickIngest } from '../../app/services/platforms/kick-ingest';
+import { fitsKick, kickBitrate } from '../../app/services/platforms/kick-limits';
 import { parseKickEvent } from '../../app/services/stream-alerts/kick-events';
 
 test('Kick addresses get the path their servers need', t => {
@@ -21,6 +22,7 @@ test('Kick chat messages keep their emotes', t => {
     id: 'm1',
     userId: 'kick-5',
     name: 'Ann',
+    role: '',
     parts: [
       { text: 'hi ' },
       { text: 'KEKW', image: 'https://files.kick.com/emotes/37226/fullsize' },
@@ -54,4 +56,14 @@ test('Kick follows, subscriptions, gifts and KICKs are recognised', t => {
   );
   t.is(parseKickEvent('moderation.banned', {}), null);
   t.is(parseKickEvent('chat.message.sent', null), null);
+});
+
+test('what Kick would cut off is lowered or refused', t => {
+  t.is(kickBitrate(10000), 7500);
+  t.is(kickBitrate(8000), null);
+  t.is(kickBitrate(6000), null);
+  t.true(fitsKick(1920, 1080));
+  t.true(fitsKick(1080, 1920));
+  t.false(fitsKick(2560, 1440));
+  t.false(fitsKick(1920, 1440));
 });

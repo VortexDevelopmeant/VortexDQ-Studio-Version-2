@@ -1,8 +1,10 @@
 // Draws a picture through a filter with the real OBS engine and saves it.
-// render <plugin.so> <picture> <filter id> <settings json> <out.png> [frames]
+// render <plugin.so> <picture> <filter id> <settings json> <out.png> [frames] [pictures] [ms between them]
+// With more than one picture, their numbers are put behind the name.
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 #include <thread>
 
 #include <graphics/vec4.h>
@@ -52,6 +54,10 @@ int main(int argc, char **argv)
 
     const uint32_t width = obs_source_get_width(source);
     const uint32_t height = obs_source_get_height(source);
+    const int pictures = argc > 7 ? atoi(argv[7]) : 1;
+    for (int n = 0; n < pictures; n++) {
+    if (n) std::this_thread::sleep_for(std::chrono::milliseconds(argc > 8 ? atoi(argv[8]) : 70));
+    const std::string name = pictures > 1 ? argv[5] + std::to_string(n) + ".png" : argv[5];
     obs_enter_graphics();
     gs_texrender_t *target = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
     gs_stagesurf_t *stage = gs_stagesurface_create(width, height, GS_RGBA);
@@ -74,12 +80,13 @@ int main(int argc, char **argv)
         image.width = width;
         image.height = height;
         image.format = PNG_FORMAT_RGBA;
-        png_image_write_to_file(&image, argv[5], 0, data, int(stride), nullptr);
+        png_image_write_to_file(&image, name.c_str(), 0, data, int(stride), nullptr);
         gs_stagesurface_unmap(stage);
     }
     gs_stagesurface_destroy(stage);
     gs_texrender_destroy(target);
     obs_leave_graphics();
+    }
 
     printf("%s %s: %.2f ms per frame, %u slow frames\n", argv[3], argv[4],
            double(obs_get_average_frame_time_ns()) / 1e6, obs_get_lagged_frames());

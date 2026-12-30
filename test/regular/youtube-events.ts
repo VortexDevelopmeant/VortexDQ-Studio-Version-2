@@ -14,7 +14,14 @@ test('reads chat messages', t => {
       snippet: { type: 'textMessageEvent', textMessageDetails: { messageText: 'hi <b>' } },
       authorDetails: author,
     }),
-    { kind: 'chat', id: 'm1', userId: 'UC1', name: 'Some One', parts: [{ text: 'hi <b>' }] },
+    {
+      kind: 'chat',
+      id: 'm1',
+      userId: 'UC1',
+      name: 'Some One',
+      role: '',
+      parts: [{ text: 'hi <b>' }],
+    },
   );
 });
 

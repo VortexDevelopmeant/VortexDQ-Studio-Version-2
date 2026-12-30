@@ -34,6 +34,9 @@ const TWITCH_SCOPES = [
   'moderator:read:followers',
   'channel:read:subscriptions',
   'bits:read',
+  // spam filter
+  'moderator:manage:chat_messages',
+  'moderator:manage:banned_users',
 ];
 
 const KICK_SCOPES = [

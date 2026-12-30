@@ -5,6 +5,8 @@
 #include <PluginLocale/PluginLocale.hpp>
 
 #include "face-filter.hpp"
+#include "look-filter.hpp"
+#include "voice-filter.hpp"
 
 using namespace BackgroundRemoval;
 
@@ -51,6 +53,8 @@ static void backgroundDefaults(obs_data_t *settings)
 {
     getDefaults(settings);
     obs_data_set_default_int(settings, kMaskRefinementMethodKey, kMaskRefinementGuidedFilter);
+    // Look for the person in every frame that changed. Saving on it makes hands and hair lag behind.
+    obs_data_set_default_double(settings, kLoadBudgetKey, 1.0);
 }
 
 MODULE_EXPORT bool obs_module_load(void)
@@ -70,6 +74,8 @@ MODULE_EXPORT bool obs_module_load(void)
     obs_register_source(&background);
 
     registerFaceFilter();
+    registerLookFilter();
+    registerVoiceFilter();
     blog(LOG_INFO, "[vortexdq-camera-filters] loaded");
     return true;
 }

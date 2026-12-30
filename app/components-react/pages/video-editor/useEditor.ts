@@ -1,0 +1,251 @@
+import React, { useContext, useEffect, useMemo, useReducer } from 'react';
+import uuid from 'uuid/v4';
+import { Services } from 'components-react/service-provider';
+import { $t } from 'services/i18n';
+import {
+  emptyProject,
+  IProject,
+  makeClip,
+  makeText,
+  projectSeconds,
+  removeItem,
+  split,
+} from 'services/video-editor/project';
+import type { Player } from './player';
+
+const LAST = 'VortexdqStudioVideoProject';
+const SAVE_DELAY = 600;
+const MAX_UNDO = 200;
+
+/** The project that is open, and what can be done with it */
+export class Editor {
+  project: IProject = emptyProject(uuid(), $t('New project'));
+  selected = '';
+  isPlaying = false;
+  problem = '';
+  player: Player | null = null;
+
+  private before: IProject[] = [];
+  private after: IProject[] = [];
+  /** Changes with the same name follow each other when a slider is moved, and are undone together */
+  private lastChange = '';
+  private listeners = new Set<() => void>();
+  private saveTimer = 0;
+
+  subscribe(listener: () => void) {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private notify() {
+    this.listeners.forEach(listener => listener());
+  }
+
+  get canUndo() {
+    return this.before.length > 0;
+  }
+
+  get canRedo() {
+    return this.after.length > 0;
+  }
+
+  get time() {
+    return this.player?.time ?? 0;
+  }
+
+  change(update: (project: IProject) => IProject, name = '') {
+    const project = update(this.project);
+    if (project === this.project) return;
+    if (!name || name !== this.lastChange) {
+      this.before = [...this.before, this.project].slice(-MAX_UNDO);
+    }
+    this.lastChange = name;
+    this.after = [];
+    this.project = project;
+    this.changed();
+  }
+
+  /** The next change is a new step, also if it has the same name */
+  endChange() {
+    this.lastChange = '';
+  }
+
+  undo() {
+    this.travel(this.before, this.after);
+  }
+
+  redo() {
+    this.travel(this.after, this.before);
+  }
+
+  private travel(from: IProject[], to: IProject[]) {
+    if (!from.length) return;
+    to.push(this.project);
+    this.project = from.pop();
+    this.lastChange = '';
+    this.changed();
+  }
+
+  private changed() {
+    window.clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => this.save(), SAVE_DELAY);
+    this.notify();
+  }
+
+  select(id: string) {
+    this.selected = id;
+    this.notify();
+  }
+
+  setPlaying(isPlaying: boolean) {
+    this.isPlaying = isPlaying;
+    this.notify();
+  }
+
+  setProblem(problem: string) {
+    this.problem = problem;
+    this.notify();
+  }
+
+  /* ---------- files ---------- */
+
+  async add(files: string[]) {
+    if (!files.length) return;
+    const { VideoEditorService } = Services;
+    const { media, problems } = await VideoEditorService.actions.return.addMedia(files);
+    const at = this.time;
+    this.change(project => {
+      const clips = media
+        .filter(({ kind }) => kind !== 'audio')
+        .map(item => makeClip(uuid(), item));
+      const sounds = media
+        .filter(({ kind }) => kind === 'audio')
+        .map(item => ({
+          at,
+          media: item,
+          id: uuid(),
+          start: 0,
+          end: item.duration,
+          volume: 0.4,
+          fade: true,
+        }));
+      if (!clips.length && !sounds.length) return project;
+      // A recording that stands upright makes an upright project
+      const [first] = clips;
+      const isUpright = first && first.media.height > first.media.width;
+      const shape = !project.clips.length && isUpright ? '9:16' : project.shape;
+      return {
+        ...project,
+        shape,
+        clips: [...project.clips, ...clips],
+        sounds: [...project.sounds, ...sounds],
+      };
+    });
+    this.setProblem(problems.join(' '));
+  }
+
+  addText() {
+    const id = uuid();
+    this.change(project => ({
+      ...project,
+      texts: [
+        ...project.texts,
+        {
+          ...makeText(id, $t('Your text')),
+          start: this.time,
+          end: Math.max(this.time + 1, Math.min(this.time + 4, projectSeconds(project))),
+        },
+      ],
+    }));
+    this.select(id);
+  }
+
+  split() {
+    this.change(project => split(project, this.time, uuid()));
+  }
+
+  remove() {
+    if (this.selected) this.change(project => removeItem(project, this.selected));
+    this.select('');
+  }
+
+  /* ---------- projects ---------- */
+
+  save() {
+    window.clearTimeout(this.saveTimer);
+    this.saveTimer = 0;
+    if (!this.project.clips.length && !this.project.texts.length && !this.project.sounds.length) {
+      return;
+    }
+    localStorage.setItem(LAST, this.project.id);
+    Services.VideoEditorService.actions.return
+      .saveProject(this.project)
+      .catch((e: unknown) => this.setProblem((e as Error).message));
+  }
+
+  /** Before the page goes away */
+  finish() {
+    if (this.saveTimer) this.save();
+    this.listeners.clear();
+  }
+
+  startNew(name = $t('New project')) {
+    if (this.saveTimer) this.save();
+    this.replace(emptyProject(uuid(), name));
+  }
+
+  async openLast() {
+    const id = localStorage.getItem(LAST);
+    if (!id) return;
+    try {
+      await this.open(id);
+    } catch (e: unknown) {
+      // Was deleted
+      localStorage.removeItem(LAST);
+    }
+  }
+
+  async open(id: string) {
+    if (this.saveTimer) this.save();
+    const { VideoEditorService } = Services;
+    const { project, missing } = await VideoEditorService.actions.return.loadProject(id);
+    localStorage.setItem(LAST, id);
+    this.replace(project);
+    this.setProblem(
+      missing.length
+        ? $t('These files were moved or deleted: %{files}', { files: missing.join(', ') })
+        : '',
+    );
+  }
+
+  private replace(project: IProject) {
+    this.project = project;
+    this.before = [];
+    this.after = [];
+    this.lastChange = '';
+    this.selected = '';
+    this.problem = '';
+    this.player?.pause();
+    this.player?.seek(0);
+    this.notify();
+  }
+}
+
+export const EditorContext = React.createContext<Editor | null>(null);
+
+/** Draws the component again when something changes. The time is not part of that. */
+export function useEditor() {
+  const editor = useContext(EditorContext);
+  if (!editor) throw new Error('There is no editor around this');
+  const [, update] = useReducer((x: number) => x + 1, 0);
+  useEffect(() => editor.subscribe(update), [editor]);
+  return editor;
+}
+
+export function useNewEditor() {
+  const editor = useMemo(() => new Editor(), []);
+  useEffect(() => () => editor.finish(), []);
+  return editor;
+}

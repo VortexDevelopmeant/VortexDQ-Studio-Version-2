@@ -13,3 +13,4 @@ export { default as RecordingHistory } from './RecordingHistory';
 export { default as StreamScheduler } from './stream-scheduler/StreamScheduler';
 export { default as Studio } from './Studio';
 export { default as ThemeAudit } from './ThemeAudit';
+export { default as VideoEditor } from './video-editor/VideoEditor';

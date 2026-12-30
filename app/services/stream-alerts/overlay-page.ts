@@ -18,6 +18,23 @@ html,body{height:100%;overflow:hidden;background:transparent;color:#fff;font-fam
 .name{font-weight:700;margin-right:8px}
 .line img{height:1.35em;vertical-align:middle}
 .logo{height:.85em;width:.85em;margin-right:8px;vertical-align:-.05em;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+#top{position:absolute;inset:0 0 auto;z-index:1;padding:12px 16px;display:flex;flex-wrap:wrap;gap:4px 18px;font-size:19px;font-weight:600;background:rgba(10,12,16,.94)}
+#top:empty,#card[hidden]{display:none}
+#card{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:20px 24px;border-radius:14px;background:rgba(10,12,16,.78);overflow:hidden}
+#card h1{font-size:26px;color:var(--accent);overflow-wrap:anywhere}
+#card p{font-size:24px;line-height:1.3;overflow-wrap:anywhere}
+#card .big{font-size:58px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.row{display:flex;align-items:center;font-size:24px;line-height:1.5;white-space:nowrap}
+.row .logo{flex:none}
+.row span{overflow:hidden;text-overflow:ellipsis}
+.row b{margin-left:auto;padding-left:16px;color:var(--accent)}
+.songs #card{justify-content:flex-start;padding:0;gap:6px}
+.songs iframe{flex:1;width:100%;border:0;min-height:200px}
+.songs #card h1{font-size:20px;padding:4px 14px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.songs #card p{font-size:16px;padding:0 14px 10px}
+#subtitles{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;padding:12px;text-align:center}
+#subtitles p{max-width:100%;padding:.1em .5em .16em;border-radius:.2em;background:rgba(0,0,0,.72);font-size:var(--size);font-weight:600;line-height:1.3;overflow-wrap:anywhere;animation:in .15s ease-out}
+#subtitles p.original{font-size:calc(var(--size)*.7);font-weight:400;color:#d7dbe0}
 @keyframes in{from{opacity:0;transform:translateY(8px)}}
 `;
 
@@ -39,7 +56,8 @@ const SCRIPT = `
     return svg;
   }
   var timer = 0, player = null, audio = null;
-  var source = new EventSource('/events?kind=' + (chat ? 'chat' : 'alerts') + '&key=' + key);
+  var source = new EventSource('/events?kind=' + location.pathname.slice(1) + '&key=' + key);
+  var card = document.getElementById('card'), tick = 0, song = null;
   function on(name, handler) { source.addEventListener(name, function (e) { handler(JSON.parse(e.data)); }); }
 
   on('look', function (d) { document.documentElement.style.setProperty('--accent', d.accent); });
@@ -109,18 +127,138 @@ const SCRIPT = `
         if (d.all || line.dataset.id === d.id || line.dataset.user === d.userId) line.remove();
       });
     });
+    on('widget', function (d) {
+      var top = document.getElementById('top');
+      top.replaceChildren.apply(top, d.viewers.map(function (viewer, i) {
+        var item = document.createElement('span');
+        item.textContent = (i + 1) + '. ' + viewer.name + ' (' + viewer.messages + ')';
+        return item;
+      }));
+    });
+  }
+
+  var subtitles = document.getElementById('subtitles');
+  if (subtitles) {
+    on('widget', function (d) {
+      clearTimeout(timer);
+      subtitles.replaceChildren();
+      // What was said before this page was opened is over
+      var left = d.until - Date.now();
+      if (!d.text || left <= 0) return;
+      document.documentElement.style.setProperty('--size', d.size + 'px');
+      [['original', d.original], ['', d.text]].forEach(function (line) {
+        if (!line[1]) return;
+        var node = document.createElement('p');
+        node.className = line[0]; node.dir = 'auto'; node.textContent = line[1];
+        subtitles.append(node);
+      });
+      timer = setTimeout(function () { subtitles.replaceChildren(); }, left);
+    });
+  }
+
+  function add(tag, text, className) {
+    var node = document.createElement(tag);
+    node.textContent = text;
+    if (className) node.className = className;
+    card.append(node);
+    return node;
+  }
+  var WIDGETS = {
+    top: function (d) {
+      if (!d.viewers.length) return false;
+      add('h1', d.title);
+      d.viewers.forEach(function (viewer, i) {
+        var row = add('div', '', 'row'), name = document.createElement('span'), count = document.createElement('b');
+        name.textContent = (i + 1) + '. ' + viewer.name; count.textContent = viewer.messages;
+        if (LOGOS.hasOwnProperty(viewer.platform)) row.append(logo(viewer.platform));
+        row.append(name, count);
+      });
+      return true;
+    },
+    giveaway: function (d) {
+      if (!d.title) return false;
+      add('h1', d.title);
+      if (d.winner) { add('p', d.winner, 'big'); add('p', d.won); } else { add('p', d.how); add('p', d.count); }
+      return true;
+    },
+    countdown: function (d) {
+      if (!d.until) return false;
+      if (d.title) add('h1', d.title);
+      var time = add('p', '', 'big');
+      function show() {
+        var left = Math.max(0, Math.ceil((d.until - Date.now()) / 1000));
+        var h = Math.floor(left / 3600), m = Math.floor(left / 60) % 60, s = left % 60;
+        time.textContent = (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (s < 10 ? '0' : '') + s;
+      }
+      show();
+      tick = setInterval(show, 250);
+      return true;
+    },
+    songs: function (d) {
+      song = null;
+      if (!d.video) return false;
+      var frame = document.createElement('iframe');
+      frame.allow = 'autoplay; encrypted-media';
+      frame.referrerPolicy = 'strict-origin-when-cross-origin';
+      frame.src = 'https://www.youtube.com/embed/' + encodeURIComponent(d.video) + '?autoplay=1&enablejsapi=1&rel=0&end=' + d.seconds + '&origin=' + encodeURIComponent(location.origin);
+      song = { id: d.id, frame: frame };
+      frame.onload = function () {
+        ['onStateChange', 'onError'].forEach(function (name) {
+          frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'addEventListener', args: [name] }), 'https://www.youtube.com');
+        });
+        frame.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1 }), 'https://www.youtube.com');
+      };
+      card.append(frame);
+      add('h1', d.title); add('p', d.by);
+      return true;
+    }
+  };
+  function songEnded() {
+    if (!song) return;
+    var id = song.id;
+    song = null;
+    fetch('/song-ended?key=' + key + '&id=' + encodeURIComponent(id));
+  }
+  if (card) {
+    on('widget', function (d) {
+      // The same song again, for example after a setting changed
+      if (song && d.id === song.id) return;
+      clearInterval(tick);
+      card.replaceChildren();
+      card.hidden = !WIDGETS[location.pathname.slice(1)](d);
+    });
+    window.addEventListener('message', function (e) {
+      if (!song || e.origin !== 'https://www.youtube.com' || e.source !== song.frame.contentWindow) return;
+      try {
+        var d = JSON.parse(e.data);
+        if (d.event === 'onError' || (d.event === 'onStateChange' && d.info === 0)) songEnded();
+      } catch (error) {}
+    });
   }
 })();
 `;
 
-export type TOverlayKind = 'alerts' | 'chat';
+export const OVERLAY_KINDS = [
+  'alerts',
+  'chat',
+  'top',
+  'giveaway',
+  'countdown',
+  'songs',
+  'subtitles',
+] as const;
+export type TOverlayKind = typeof OVERLAY_KINDS[number];
+
+const BODIES: Partial<Record<TOverlayKind, string>> = {
+  alerts:
+    '<div id="alert"><img id="image" alt="" hidden><div id="text"></div><div id="note"></div></div>',
+  chat: '<div id="top"></div><div id="chat"></div>',
+  subtitles: '<div id="subtitles"></div>',
+};
 
 export function overlayPage(kind: TOverlayKind) {
-  const body =
-    kind === 'chat'
-      ? '<div id="chat"></div>'
-      : '<div id="alert"><img id="image" alt="" hidden><div id="text"></div><div id="note"></div></div>';
-  return `<!doctype html><meta charset="utf-8"><title>VortexDQ ${kind}</title><style>${STYLE}</style>${body}<script src="/overlay.js"></script>`;
+  const body = BODIES[kind] ?? '<div id="card" hidden></div>';
+  return `<!doctype html><meta charset="utf-8"><title>VortexDQ ${kind}</title><style>${STYLE}</style><body class="${kind}">${body}<script src="/overlay.js"></script>`;
 }
 
 export const overlayScript = SCRIPT;

@@ -44,6 +44,8 @@ interface IMultistreamStatus {
     name: string;
     state: 'waiting' | 'connecting' | 'live' | 'retrying' | 'failed';
     reason: string;
+    /** How often the platform cut it off after it worked */
+    drops?: number;
   }[];
 }
 
@@ -164,8 +166,18 @@ export class MultistreamService extends Service {
       return;
     }
 
-    status.targets.forEach(({ name, state, reason }) => {
+    status.targets.forEach(({ name, state, reason, drops }) => {
       const id = `${display} ${name}`;
+      if (drops >= 2 && !this.reported.has(`${id} drops`)) {
+        this.reported.add(`${id} drops`);
+        this.warn(
+          reason === 'bitrate'
+            ? $t('%{name} keeps cutting off your stream, because the bitrate is too high.', {
+                name,
+              })
+            : $t('%{name} keeps cutting off your stream. Try a lower bitrate.', { name }),
+        );
+      }
       if (state === 'live') this.reported.delete(id);
       if (state !== 'failed' || this.reported.has(id)) return;
 

@@ -188,6 +188,71 @@ float4 clown(float4 o, float2 p, float2 nose, float px) {
 	return paint(o, ellipse(n + float2(0.11, 0.13), float2(0.07, 0.045)), float3(1.0, 1.0, 1.0), 0.8, px);
 }
 
+float4 santa(float4 o, float2 p, float px) {
+	float2 q = p - float2(0.0, -1.2);
+	q.y += q.x * q.x * 0.08;
+	float2 c = q;
+	c.x -= 0.55 * saturate(-q.y / 1.5) * saturate(-q.y / 1.5);
+	float shade = saturate(0.75 - c.x * 0.35);
+	o = paint(o, max(spike(c, 1.08, 1.75) - 0.06, q.y), float3(0.85, 0.07, 0.1) * shade, 1.0, px);
+	o = paint(o, length(q - float2(0.62, -1.75)) - 0.24, float3(0.97, 0.97, 1.0), 1.0, px);
+	float fur = 0.03 * sin(q.x * 16.0) * sin(q.x * 9.0 + 1.0);
+	return paint(o, box(q, float2(1.28, 0.23 + fur), 0.2), float3(0.97, 0.97, 1.0), 1.0, px);
+}
+
+float4 devil(float4 o, float2 p, float px) {
+	float2 q = float2(abs(p.x), p.y) - float2(0.72, -1.05);
+	float up = saturate(-q.y / 0.85);
+	q.x -= 0.42 * up * up - 0.05;
+	float d = max(abs(q.x) - 0.23 * (1.0 - up), max(q.y - 0.05, -q.y - 0.85));
+	o = paint(o, d * 0.9 - 0.025, float3(0.3, 0.0, 0.02), 1.0, px);
+	return paint(o, d * 0.9, lerp(float3(0.75, 0.04, 0.06), float3(1.0, 0.4, 0.2), up), 1.0, px);
+}
+
+float4 halo(float4 o, float2 p, float px) {
+	float2 q = p - float2(0.0, -1.85);
+	float ring = abs(ellipse(q, float2(0.95, 0.27)));
+	o = paint(o, ring - 0.12, float3(1.0, 0.85, 0.35), 0.45, 0.3);
+	o = paint(o, ring - 0.065, float3(1.0, 0.8, 0.25), 1.0, px);
+	return paint(o, ring - 0.025, float3(1.0, 0.98, 0.8), 1.0, px);
+}
+
+float4 party(float4 o, float2 p, float px) {
+	float2 q = p - float2(0.0, -1.15);
+	float d = spike(q, 0.72, 1.65) - 0.03;
+	float band = frac((q.y + q.x * 0.5) * 2.2);
+	float3 color = band < 0.34 ? float3(0.98, 0.3, 0.5) : (band < 0.67 ? float3(0.2, 0.7, 0.95) : float3(1.0, 0.82, 0.25));
+	o = paint(o, d, color, 1.0, px);
+	float around = atan2(q.y + 1.65, q.x);
+	o = paint(o, length(q + float2(0.0, 1.65)) - 0.2 - 0.05 * sin(around * 9.0), float3(1.0, 0.95, 0.6), 1.0, px);
+	return paint(o, box(q, float2(0.78, 0.07), 0.06), float3(1.0, 1.0, 1.0), 1.0, px);
+}
+
+float4 roundGlasses(float4 o, float2 p, float px) {
+	float2 q = float2(abs(p.x), p.y - 0.03);
+	float lens = length(q - float2(0.52, 0.0)) - 0.4;
+	o = paint(o, lens, float3(0.8, 0.92, 1.0), 0.14, px);
+	o = paint(o, segment(q, float2(0.92, -0.05), float2(1.3, -0.12), 0.035), float3(0.1, 0.08, 0.08), 1.0, px);
+	o = paint(o, segment(q, float2(0.0, -0.1), float2(0.14, -0.08), 0.035), float3(0.1, 0.08, 0.08), 1.0, px);
+	return paint(o, abs(lens) - 0.04, float3(0.1, 0.08, 0.08), 1.0, px);
+}
+
+float4 pirate(float4 o, float2 p, float px) {
+	float2 q = p - float2(0.0, -1.0);
+	float brim = q.y + 0.05 + 0.1 * cos(q.x * 1.6);
+	float top = -q.y - 0.95 * exp(-q.x * q.x * 0.75) - 0.12;
+	float hat = max(max(brim, top) * 0.8, abs(q.x) - 1.75);
+	o = paint(o, hat - 0.05, float3(0.85, 0.65, 0.2), 1.0, px);
+	o = paint(o, hat, float3(0.09, 0.08, 0.1), 1.0, px);
+	float2 s = q - float2(0.0, -0.58);
+	float2 m = float2(abs(s.x), s.y);
+	o = paint(o, segment(m, float2(0.0, 0.18), float2(0.3, 0.3), 0.035), float3(0.95, 0.95, 0.9), 1.0, px);
+	o = paint(o, ellipse(s, float2(0.2, 0.18)), float3(0.95, 0.95, 0.9), 1.0, px);
+	o = paint(o, length(m - float2(0.075, 0.0)) - 0.05, float3(0.09, 0.08, 0.1), 1.0, px);
+	o = paint(o, segment(p, float2(-1.2, 0.2), float2(1.1, -0.65), 0.03), float3(0.06, 0.05, 0.06), 1.0, px);
+	return paint(o, box(p - float2(-0.52, 0.02), float2(0.38, 0.33), 0.22), float3(0.06, 0.05, 0.06), 1.0, px);
+}
+
 float2 grow(float2 p, float2 c, float r, float k) {
 	float t = 1.0 - saturate(length(p - c) / r);
 	return c + (p - c) * (1.0 - k * t * t * (3.0 - 2.0 * t));
@@ -205,6 +270,12 @@ float2 warp(float2 p, float2 nose, float2 mouth) {
 		p.x *= 1.0 + 0.75 * amount * side;
 		p = grow(p, float2(-0.5, 0.0), 0.6, 0.55 * amount);
 		return grow(p, float2(0.5, 0.0), 0.6, 0.55 * amount);
+	}
+	if (kind == 24) // tiny face
+		return grow(p, nose, 1.9, -0.9 * amount);
+	if (kind == 25) { // swirl
+		float t = 1.0 - saturate(length(p - nose) / 1.8);
+		return nose + turn(p - nose, 3.0 * amount * t * t);
 	}
 	// 23, funhouse
 	return grow(p, nose, 2.1, 0.7 * amount);
@@ -242,6 +313,12 @@ float4 dress(float4 under, float2 pixel, float4 at, float4 parts, float4 more) {
 	else if (kind == 6) o = moustache(o, p, parts.xy, parts.zw, px);
 	else if (kind == 7) o = hearts(o, p, px);
 	else if (kind == 8) o = clown(o, p, parts.xy, px);
+	else if (kind == 9) o = santa(o, p, px);
+	else if (kind == 10) o = devil(o, p, px);
+	else if (kind == 11) o = halo(o, p, px);
+	else if (kind == 12) o = party(o, p, px);
+	else if (kind == 13) o = roundGlasses(o, p, px);
+	else if (kind == 14) o = pirate(o, p, px);
 	o *= more.x;
 	return o + under * (1.0 - o.a);
 }
