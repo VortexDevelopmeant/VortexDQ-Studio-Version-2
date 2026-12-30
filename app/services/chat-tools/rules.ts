@@ -70,6 +70,9 @@ export function fillReply(text: string, values: Record<string, string | number>)
 
 const LINK = /(?:https?:\/\/|www\.)[^\s]+|(?:[a-z0-9-]+\.)+(?:com|net|org|gg|tv|io|me|co|xyz|ru|info|shop|store|site|online|link|live|app|dev|ly|to|cc|top|club|no|de|uk)(?![\w.-]*\w)(?:\/[^\s]*)?/gi;
 
+/** Endings that are words too: someone who forgets a space after a sentence is not a spammer */
+const WORDS_TOO = /^[^./]+\.(?:no|to|me|de|co|live|top|link|club|store|shop|online|app|site|info|cc)$/i;
+
 function hostOf(link: string) {
   return link
     .toLowerCase()
@@ -112,7 +115,8 @@ export function findSpam(
 
   if (settings.links) {
     const allowed = listOf(settings.allowedLinks, /[\s,]+/).map(hostOf);
-    const hosts = (written.match(LINK) ?? []).map(hostOf);
+    const links = (written.match(LINK) ?? []).filter(link => !WORDS_TOO.test(link));
+    const hosts = links.map(hostOf);
     const isFine = (host: string) =>
       allowed.some(other => host === other || host.endsWith(`.${other}`));
     if (hosts.some(host => !isFine(host))) return 'link';

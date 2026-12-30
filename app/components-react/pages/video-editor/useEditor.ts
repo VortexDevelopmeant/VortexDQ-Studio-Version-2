@@ -13,6 +13,7 @@ import {
   place,
   projectSeconds,
   removeItem,
+  SHORTEST,
   split,
 } from 'services/video-editor/project';
 import { cutOut, splitAt } from 'services/video-editor/tools';
@@ -193,8 +194,13 @@ export class Editor {
     const { findSync } = Services.VideoEditorService.actions.return;
     const later = await findSync(main.clip.media, item.media);
     const at = main.from + later + item.start - main.clip.start;
+    // What would be heard before the video starts is cut off
+    const start = item.start + Math.max(0, -at);
+    if (item.end - start < SHORTEST) {
+      throw new Error($t('It ends before your video starts, so there is nothing left to show.'));
+    }
     const move = <T extends ILayer | ISound>(old: T): T =>
-      old.id === id ? { ...old, at: Math.max(0, at), start: old.start + Math.max(0, -at) } : old;
+      old.id === id ? { ...old, start, at: Math.max(0, at) } : old;
     this.change(project => ({
       ...project,
       layers: project.layers.map(move),

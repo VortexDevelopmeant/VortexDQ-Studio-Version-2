@@ -430,13 +430,15 @@ export class AgentTools {
         on: { type: 'boolean' },
         spoken: { type: 'string', description: 'Language code like en, nb or es, or auto' },
         shown: { type: 'string', description: 'Language code to translate to' },
+        wait: { type: 'boolean', description: 'Answer when they are on. Default: true' },
       },
-      run: async ({ on, spoken, shown }) => {
+      run: async ({ on, spoken, shown, wait = true }) => {
         this.subtitlesService.updateSettings({
           ...(spoken && { spoken }),
           ...(shown && { shown }),
         });
-        if (on === true) await this.subtitlesService.turnOn();
+        const started = on === true && this.subtitlesService.turnOn();
+        if (wait) await started;
         if (on === false) this.subtitlesService.turnOff();
         const { status, problem } = this.subtitlesService.state;
         return { status, problem };

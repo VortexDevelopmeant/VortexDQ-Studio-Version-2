@@ -523,5 +523,6 @@
   "Visible": "Visible",
   "Set a point here": "Set a point here",
   "With two points or more, the picture moves from one to the next.": "With two points or more, the picture moves from one to the next.",
-  "Back to the middle": "Back to the middle"
+  "Back to the middle": "Back to the middle",
+  "It ends before your video starts, so there is nothing left to show.": "It ends before your video starts, so there is nothing left to show."
 }

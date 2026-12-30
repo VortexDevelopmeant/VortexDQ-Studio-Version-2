@@ -608,7 +608,9 @@ export class ChatToolsService extends StatefulService<IChatToolsState> {
     });
     const viewers = read(VIEWERS_STORAGE);
     if (Array.isArray(viewers)) {
-      viewers.forEach((viewer: IViewer) => this.allViewers.set(viewer.key, viewer));
+      viewers
+        .filter((viewer: IViewer) => viewer?.key)
+        .forEach((viewer: IViewer) => this.allViewers.set(viewer.key, viewer));
     }
   }
 

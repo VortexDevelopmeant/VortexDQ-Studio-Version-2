@@ -127,3 +127,30 @@ test('knows moderators and the streamer', t => {
   t.is(youtube({ isChatModerator: true }).role, 'mod');
   t.is(youtube({}).role, '');
 });
+
+test('does not take a forgotten space for a link', t => {
+  const { settings, message } = {
+    settings: {
+      enabled: true,
+      links: true,
+      allowedLinks: '',
+      words: '',
+      caps: false,
+      repeats: false,
+      symbols: false,
+      timeout: false,
+    },
+    message: (text: string) => ({ parts: [{ text }] }),
+  };
+  const isLink = (text: string) => findSpam(message(text), settings, []) === 'link';
+  ['that was good.no way', 'tell.me more', 'lets go live.top stream'].forEach(text =>
+    t.false(isLink(text), text),
+  );
+  [
+    'cheap.shop/followers',
+    'https://tell.me',
+    'www.good.no',
+    'bigfollows.com',
+    'x.y.live',
+  ].forEach(text => t.true(isLink(text), text));
+});

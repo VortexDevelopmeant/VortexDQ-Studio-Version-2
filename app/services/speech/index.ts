@@ -26,6 +26,9 @@ const MODELS = {
 
 export type TSpeechQuality = keyof typeof MODELS;
 
+/** Who needs the speech recognition. It stops when nobody does. */
+export type TSpeechUser = 'subtitles' | 'editor';
+
 export interface ISpokenWord {
   text: string;
   /** Seconds */
@@ -53,6 +56,7 @@ interface IAnswer {
 export class SpeechService extends Service {
   private server: { quality: TSpeechQuality; process: ChildProcess; port: number } | null = null;
   private starting: Promise<void> = Promise.resolve();
+  private users = new Set<TSpeechUser>();
   private translators = new Map<string, Promise<Translator>>();
 
   private readonly programs = getSharedResource('speech');
@@ -66,8 +70,16 @@ export class SpeechService extends Service {
     return this.server?.quality ?? null;
   }
 
-  /** Has to be done before `recognise`. Does nothing if it is running already. */
-  prepare(quality: TSpeechQuality, onProgress: (part: number) => void = () => {}): Promise<void> {
+  /**
+   * Has to be done before `recognise`. Does nothing if it is running already. Whoever calls this also
+   * has to call `stop`, even when this fails.
+   */
+  prepare(
+    user: TSpeechUser,
+    quality: TSpeechQuality,
+    onProgress: (part: number) => void = () => {},
+  ): Promise<void> {
+    this.users.add(user);
     // One after the other: two servers would use twice the memory
     const start = this.starting.catch(() => {}).then(() => this.startServer(quality, onProgress));
     this.starting = start;
@@ -127,8 +139,10 @@ export class SpeechService extends Service {
     return translator ? translator.translate(texts) : texts;
   }
 
-  /** Gives back the memory */
-  stop() {
+  /** Gives back the memory, unless someone else still needs it */
+  stop(user: TSpeechUser) {
+    this.users.delete(user);
+    if (this.users.size) return;
     this.server?.process.kill();
     this.server = null;
     this.translators.forEach(started =>
@@ -137,11 +151,16 @@ export class SpeechService extends Service {
     this.translators.clear();
   }
 
+  private checkNeeded() {
+    if (!this.users.size) throw new Error('Speech recognition is not needed any more');
+  }
+
   private async startServer(quality: TSpeechQuality, onProgress: (part: number) => void) {
     if (this.server?.quality === quality && this.server.process.exitCode === null) return;
     const { file, sha256 } = MODELS[quality];
     const model = path.join(this.models, file);
     await downloadChecked(MODELS_URL + file, model, sha256, onProgress);
+    this.checkNeeded();
 
     const program = path.join(this.programs, 'whisper-server.exe');
     if (!(await fs.pathExists(program))) throw new Error('Speech recognition is not installed');
@@ -149,6 +168,7 @@ export class SpeechService extends Service {
     this.server = null;
 
     const port = await freePort();
+    this.checkNeeded();
     // Leaves most of the processor to the game
     const threads = Math.max(2, Math.min(6, Math.floor(os.cpus().length / 3)));
     const child = spawn(
@@ -169,7 +189,10 @@ export class SpeechService extends Service {
 
     for (let tries = 0; tries < 60 && !failure; tries++) {
       await new Promise(resolve => setTimeout(resolve, 250));
-      if (!(await answers(port))) continue;
+      const isReady = await answers(port);
+      // It is not in `server` yet, so `stop` could not reach it
+      if (!this.users.size) break;
+      if (!isReady) continue;
       try {
         os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL);
       } catch (e: unknown) {
@@ -179,6 +202,7 @@ export class SpeechService extends Service {
       return;
     }
     child.kill();
+    this.checkNeeded();
     throw new Error(`Speech recognition could not start. ${failure}`);
   }
 }

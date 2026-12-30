@@ -485,10 +485,9 @@ export class VideoEditorService extends Service {
     if (!tracks.length) throw new Error($t('This video has no sound.'));
 
     // The subtitles on the stream may be using it as well, and there is only one
-    const wasRunning = !!this.speechService.running;
     const quality = this.speechService.running ?? settings.quality;
     try {
-      await this.speechService.prepare(quality, part => report(part * 0.2));
+      await this.speechService.prepare('editor', quality, part => report(part * 0.2));
       const needsTranslation = !!shown && shown !== spoken;
       if (needsTranslation) await this.speechService.prepareTranslation(shown);
 
@@ -514,7 +513,7 @@ export class VideoEditorService extends Service {
       }
       return words;
     } finally {
-      if (!wasRunning) this.speechService.stop();
+      this.speechService.stop('editor');
     }
   }
 
