@@ -16,7 +16,7 @@ const REPLAYS = [15, 30, 60, 120];
 
 /** Good moments that Studio kept from live streams */
 export default function Highlights() {
-  const { HighlightsService, SettingsService, StreamingService } = Services;
+  const { HighlightsService, SettingsService, StreamingService, VideoEditorService } = Services;
   const state = useRealmObject(HighlightsService.state);
   const { auto, replay, sensitivity, seconds, watching, showing, busy } = state;
   const [length, setLength] = useState(30);
@@ -126,6 +126,9 @@ export default function Highlights() {
               <strong>{reasonText(reason)}</strong>
               <div title={path.basename(file)}>{moment(at).format('lll')}</div>
               <div className={styles.buttons}>
+                <Button size="small" onClick={() => VideoEditorService.actions.open(file)}>
+                  {$t('Edit')}
+                </Button>
                 <Button size="small" onClick={() => remote.shell.showItemInFolder(file)}>
                   {$t('Show in folder')}
                 </Button>

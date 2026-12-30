@@ -22,7 +22,8 @@ export type TAppPage =
   | 'RecordingHistory'
   | 'StreamScheduler'
   | 'Studio'
-  | 'ThemeAudit';
+  | 'ThemeAudit'
+  | 'VideoEditor';
 
 interface INavigationState {
   currentPage: TAppPage;

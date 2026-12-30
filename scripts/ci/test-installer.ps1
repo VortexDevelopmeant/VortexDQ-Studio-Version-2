@@ -53,16 +53,16 @@ function Wait-Log([string] $text, [int] $seconds) {
   throw "The app did not log this within $seconds seconds: $text"
 }
 
-function Invoke-Agent([string] $method, [hashtable] $params) {
+function Invoke-Agent([string] $method, [hashtable] $params, [int] $seconds = 60) {
   $body = @{ jsonrpc = '2.0'; id = 1; method = $method; params = $params } | ConvertTo-Json -Depth 10
   $answer = Invoke-RestMethod 'http://127.0.0.1:17596/mcp' -Method Post -ContentType 'application/json' `
-    -Headers @{ Authorization = 'Bearer ci-test' } -Body $body -TimeoutSec 60
+    -Headers @{ Authorization = 'Bearer ci-test' } -Body $body -TimeoutSec $seconds
   if ($answer.error) { throw "Agent: $method failed: $($answer.error.message)" }
   $answer.result
 }
 
-function Use-Tool([string] $name, [hashtable] $arguments = @{}) {
-  $result = Invoke-Agent 'tools/call' @{ name = $name; arguments = $arguments }
+function Use-Tool([string] $name, [hashtable] $arguments = @{}, [int] $seconds = 60) {
+  $result = Invoke-Agent 'tools/call' @{ name = $name; arguments = $arguments } $seconds
   if ($result.isError) { throw "Agent: $name failed: $($result.content[0].text)" }
   $result.content[0]
 }
@@ -98,6 +98,51 @@ function Test-Agent {
   foreach ($filter in 'vortexdq_face_filter', 'vortexdq_background_removal', 'vortexdq_camera_effects') { Use-Tool 'remove_source' @{ source = $filter } | Out-Null }
   Use-Tool 'remove_scene' @{ scene = 'Agent test' } | Out-Null
   Write-Host 'Agent test passed'
+}
+
+# Lets Windows say something, and Studio write it down, translate it and make videos of it.
+function Test-Videos {
+  $work = Join-Path $env:RUNNER_TEMP 'videos'
+  New-Item -ItemType Directory -Force -Path $work | Out-Null
+  $tools = "$env:ProgramFiles\VortexDQ Studio\resources\app.asar.unpacked\node_modules\obs-studio-node"
+  Add-Type -AssemblyName System.Speech
+  $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+  $voice.SetOutputToWaveFile("$work\speech.wav")
+  $voice.Speak('Hello everyone, and welcome to my stream. Today we are going to build a big house.')
+  $voice.Dispose()
+  & "$tools\ffmpeg.exe" -v error -y -loop 1 -framerate 60 -i native/camera-filters/test/painting.jpg -i "$work\speech.wav" `
+    -vf 'scale=1280:720,format=yuv420p' -c:v libx264 -preset ultrafast -c:a aac -shortest "$work\recording.mp4"
+  if ($LASTEXITCODE) { throw 'The test recording could not be made' }
+
+  $clips = @(@{ file = "$work\recording.mp4"; end = 3 }, @{ file = "$work\recording.mp4"; start = 3; transition = 'fade'; look = 'warm' })
+  $answer = Use-Tool 'edit_video' @{ clips = $clips; output = "$work\spoken.mp4"; captions = 'spoken'; title = 'Studio test' } 420
+  Write-Host "Spoken captions: $($answer.text)"
+  if ($answer.text -notmatch 'house') { throw "Speech was not understood: $($answer.text)" }
+  $answer = Use-Tool 'edit_video' @{ clips = @(@{ file = "$work\recording.mp4" }); output = "$work\norwegian.mp4"; captions = 'nb'; quality = 720; fps = 30 } 420
+  Write-Host "Norwegian captions: $($answer.text)"
+  if ($answer.text -notmatch 'hus') { throw "Speech was not translated: $($answer.text)" }
+  $answer = Use-Tool 'make_vertical_clips' @{ file = "$work\recording.mp4"; count = 1; seconds = 5; captions = $true } 420
+  Write-Host "Vertical clip: $($answer.text)"
+
+  $vertical = (Get-ChildItem "$work\Vertical clips\*.mp4").FullName
+  $wanted = @{ "$work\spoken.mp4" = '1920,1080,60/1'; "$work\norwegian.mp4" = '1280,720,30/1'; $vertical = '1080,1920,60/1' }
+  foreach ($file in $wanted.Keys) {
+    $found = & "$tools\ffprobe.exe" -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate -of csv=p=0 $file
+    if ("$found".Trim() -ne $wanted[$file]) { throw "$file is $found instead of $($wanted[$file])" }
+    $name = [IO.Path]::GetFileNameWithoutExtension($file)
+    & "$tools\ffmpeg.exe" -v error -y -ss 2 -i $file -frames:v 1 "$OutputDirectory\video-$name.jpg"
+  }
+
+  Use-Tool 'add_source' @{ type = 'ffmpeg_source'; name = 'Voice'; settings = @{ local_file = "$work\speech.wav"; looping = $true } } | Out-Null
+  Use-Tool 'add_filter' @{ source = 'Voice'; type = 'vortexdq_voice' } | Out-Null
+  Start-Sleep -Seconds 5
+  Use-Tool 'remove_source' @{ source = 'Voice' } | Out-Null
+
+  # There is no microphone here, so this ends with a clear problem instead of subtitles
+  Write-Host "Subtitles: $((Use-Tool 'set_subtitles' @{ on = $true; shown = 'nb' } 120).text)"
+  Use-Tool 'set_subtitles' @{ on = $false } | Out-Null
+  if (Get-Process -Name 'whisper-server' -ErrorAction Ignore) { throw 'Speech recognition is still running' }
+  Write-Host 'Video test passed'
 }
 
 $old = Join-Path $env:RUNNER_TEMP $oldFile
@@ -147,6 +192,7 @@ try {
     throw 'The game capture list is missing'
   }
   Test-Agent
+  Test-Videos
 
   $problems = @(Select-String -Path "$data\app.log" -SimpleMatch '[error]')
   if ($problems) { throw "The app logged an error: $($problems[0].Line)" }

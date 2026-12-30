@@ -1,0 +1,298 @@
+@import '../../../styles/index';
+
+.page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+}
+
+.grow {
+  flex: 1 1 0;
+}
+
+.zoom {
+  width: 160px;
+}
+
+.clock {
+  min-width: 130px;
+  font-variant-numeric: tabular-nums;
+}
+
+.middle {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.preview {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  background: #000;
+
+  canvas {
+    max-width: 100%;
+    max-height: 100%;
+  }
+}
+
+.empty {
+  position: absolute;
+  color: #fff;
+  text-align: center;
+
+  p {
+    color: inherit;
+  }
+}
+
+.properties {
+  flex: none;
+  width: 290px;
+  padding: 12px 16px;
+  overflow-y: auto;
+  border-left: 1px solid var(--border);
+
+  h3 {
+    margin: 12px 0 4px;
+
+    &:first-child {
+      margin-top: 0;
+    }
+  }
+
+  :global(.ant-btn) {
+    margin: 4px 8px 4px 0;
+  }
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+
+  > span {
+    flex: 1 1 100px;
+    overflow-wrap: anywhere;
+  }
+
+  :global(.ant-select),
+  :global(.ant-input) {
+    flex: 1 1 150px;
+    min-width: 0;
+  }
+
+  :global(.ant-slider) {
+    flex: 1 0 100%;
+    margin: 4px 6px;
+  }
+
+  input[type='color'] {
+    width: 48px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--border);
+    background: none;
+  }
+}
+
+.words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 220px;
+  margin-top: 8px;
+  overflow-y: auto;
+
+  input {
+    max-width: 100%;
+    padding: 2px 4px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--section);
+    color: var(--title);
+  }
+}
+
+.area {
+  position: relative;
+  width: 100%;
+  max-height: 260px;
+  margin-bottom: 12px;
+  overflow: hidden;
+  background: #000;
+  cursor: crosshair;
+  touch-action: none;
+
+  img {
+    width: 100%;
+    height: 100%;
+  }
+
+  > div {
+    position: absolute;
+    border: 2px solid var(--teal);
+    box-shadow: 0 0 0 2000px rgba(0, 0, 0, 0.5);
+    pointer-events: none;
+  }
+}
+
+.timeline {
+  flex: none;
+  height: 178px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-top: 1px solid var(--border);
+  background: var(--section);
+  user-select: none;
+}
+
+.lanes {
+  position: relative;
+  min-width: 100%;
+  height: 100%;
+}
+
+.ruler {
+  position: relative;
+  height: 24px;
+  overflow: hidden;
+  cursor: pointer;
+
+  span {
+    position: absolute;
+    padding-left: 4px;
+    border-left: 1px solid var(--border);
+    font-size: 11px;
+    line-height: 24px;
+    pointer-events: none;
+  }
+}
+
+.lane {
+  position: relative;
+  height: 32px;
+  margin-bottom: 4px;
+}
+
+.clips {
+  height: 64px;
+  background: var(--background);
+}
+
+.block {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  color: #fff;
+  cursor: grab;
+  touch-action: none;
+}
+
+.block-name {
+  position: absolute;
+  top: 2px;
+  left: 10px;
+  right: 10px;
+  overflow: hidden;
+  color: #fff;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 3px #000;
+  white-space: nowrap;
+  pointer-events: none;
+
+  i {
+    margin-left: 6px;
+  }
+}
+
+.clip {
+  background: #28434f;
+}
+
+.text {
+  background: #6b4aa3;
+}
+
+.sound {
+  background: #2c7a54;
+}
+
+.selected {
+  border-color: var(--teal);
+}
+
+.moving {
+  z-index: 2;
+  opacity: 0.8;
+  cursor: grabbing;
+}
+
+.thumbnails {
+  display: flex;
+  height: 100%;
+  opacity: 0.75;
+  pointer-events: none;
+
+  img {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.overlap {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(to right, rgba(255, 255, 255, 0.55), transparent);
+  pointer-events: none;
+}
+
+.edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 8px;
+  background: rgba(255, 255, 255, 0.35);
+  cursor: ew-resize;
+}
+
+.right {
+  right: 0;
+  left: auto;
+}
+
+.playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 3;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--red);
+  pointer-events: none;
+}

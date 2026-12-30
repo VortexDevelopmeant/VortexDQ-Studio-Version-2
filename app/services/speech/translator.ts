@@ -30,7 +30,7 @@ export class Translator {
     const { model, lex, vocab, srcvocab, trgvocab } = await this.getFiles(models, onProgress);
     const vocabs = vocab ? [vocab] : [srcvocab, trgvocab];
     // Its types do not know this one yet
-    const { utilityProcess } = remote.require('electron') as typeof Electron;
+    const { utilityProcess } = remote.require('electron') as typeof import('electron');
     const child = utilityProcess.fork(path.join(programs, 'translate.js'), [], {
       stdio: 'ignore',
       serviceName: 'VortexDQ Translator',

@@ -20,6 +20,7 @@ export enum ENavMenuKey {
   Cloudbot = 'cloudbot',
   Vision = 'vision',
   RecordingHistory = 'recording-history',
+  VideoEditor = 'video-editor',
   Ultra = 'ultra',
 }
 
@@ -170,6 +171,12 @@ export const NavMenuItemData = (): Record<ENavMenuKey, INavMenuItemMetadata> => 
     target: 'RecordingHistory',
     trackingTarget: 'recording-history',
   },
+  [ENavMenuKey.VideoEditor]: {
+    title: $t('Video Editor'),
+    icon: 'fas fa-film',
+    target: 'VideoEditor',
+    trackingTarget: 'video-editor',
+  },
   [ENavMenuKey.Ultra]: {
     title: $t('Ultra'),
     icon: 'icon-ultra',
@@ -197,11 +204,21 @@ function genNavMenu(
 
 /** Logged-out nav items — navigable, can be active. */
 export const genLoggedOutNavMenu = () =>
-  genNavMenu(ENavMenuKey.Editor, ENavMenuKey.LayoutEditor, ENavMenuKey.RecordingHistory);
+  genNavMenu(
+    ENavMenuKey.Editor,
+    ENavMenuKey.LayoutEditor,
+    ENavMenuKey.RecordingHistory,
+    ENavMenuKey.VideoEditor,
+  );
 
 /**
  * Main nav items: navigable, can be active. Themes, App Store, Cloudbot, Highlighter, Vision
  * and Ultra are left out because VortexDQ has no backend for them yet.
  */
 export const genFeaturesNavMenu = () =>
-  genNavMenu(ENavMenuKey.Editor, ENavMenuKey.LayoutEditor, ENavMenuKey.RecordingHistory);
+  genNavMenu(
+    ENavMenuKey.Editor,
+    ENavMenuKey.LayoutEditor,
+    ENavMenuKey.RecordingHistory,
+    ENavMenuKey.VideoEditor,
+  );

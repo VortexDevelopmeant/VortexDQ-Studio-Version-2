@@ -36,7 +36,12 @@ export interface ISpokenWord {
 interface IAnswer {
   text?: string;
   language?: string;
-  segments?: { words?: { word: string; start: number; end: number }[] }[];
+  segments?: {
+    text: string;
+    start: number;
+    end: number;
+    words?: { word: string; start: number; end: number }[];
+  }[];
 }
 
 /**
@@ -54,6 +59,11 @@ export class SpeechService extends Service {
 
   private get models() {
     return path.join(remote.app.getPath('userData'), 'speech');
+  }
+
+  /** What is loaded now, or null */
+  get running(): TSpeechQuality | null {
+    return this.server?.quality ?? null;
   }
 
   /** Has to be done before `recognise`. Does nothing if it is running already. */
@@ -100,6 +110,9 @@ export class SpeechService extends Service {
     return {
       text: (answer.text ?? '').trim(),
       language: studioCode(answer.language ?? ''),
+      segments: (answer.segments ?? []).map(
+        ({ text, start, end }): ISpokenWord => ({ text, start, end }),
+      ),
       words: words.map(({ word, start, end }): ISpokenWord => ({ start, end, text: word })),
     };
   }

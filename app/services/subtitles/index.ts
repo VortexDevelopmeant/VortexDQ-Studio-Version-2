@@ -131,7 +131,7 @@ export class SubtitlesService extends Service {
       if (run === this.run) this.setState({ status: 'on' });
     } catch (e: unknown) {
       if (run !== this.run) return;
-      console.error('[Subtitles]', e);
+      console.warn('[Subtitles] Could not start', e);
       this.close();
       this.setState({ status: 'failed', problem: (e as Error).message });
     }

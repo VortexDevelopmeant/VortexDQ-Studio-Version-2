@@ -1,0 +1,333 @@
+/**
+ * What a video project is, and everything that changes one. Only plain data goes in and out, so
+ * undo is keeping the old one, and all of it can be tested.
+ */
+
+export type TLook = 'none' | 'vivid' | 'warm' | 'cold' | 'gray' | 'faded';
+export type TMotion = 'none' | 'zoom-in' | 'zoom-out';
+export type TFit = 'fit' | 'blur' | 'fill' | 'camera';
+export type TTransition = 'none' | 'fade' | 'fadeblack' | 'slideleft' | 'wipeleft';
+
+/** Part of a picture, 0 to 1 */
+export interface IArea {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface IWord {
+  text: string;
+  start: number;
+  end: number;
+}
+
+export interface IMedia {
+  path: string;
+  kind: 'video' | 'image' | 'audio';
+  /** Seconds, 0 for an image */
+  duration: number;
+  width: number;
+  height: number;
+  fps: number;
+  audioTracks: number;
+  codec: string;
+}
+
+export interface IClip {
+  id: string;
+  media: IMedia;
+  /** Seconds in the file */
+  start: number;
+  end: number;
+  speed: number;
+  /** One for each audio track of the file, 0 to 2 */
+  volumes: number[];
+  fit: TFit;
+  /** Which part stays when the picture is cut off, 0 is left and 1 is right */
+  focus: number;
+  /** Where the camera is in the picture, for `camera`: it goes above the game */
+  camera: IArea;
+  look: TLook;
+  /** 1 is unchanged */
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  motion: TMotion;
+  /** How it comes after the clip before it */
+  transition: TTransition;
+  transitionSeconds: number;
+  /** Seconds in the file, so they move and are cut with the clip */
+  captions: IWord[];
+}
+
+export interface IText {
+  id: string;
+  text: string;
+  /** Seconds in the project */
+  start: number;
+  end: number;
+  /** Middle of the text, 0 to 1 */
+  x: number;
+  y: number;
+  /** Height of a line, as part of the shortest side */
+  size: number;
+  color: string;
+  /** Empty for none */
+  background: string;
+  fade: boolean;
+}
+
+export interface ISound {
+  id: string;
+  media: IMedia;
+  /** Seconds in the project */
+  at: number;
+  /** Seconds in the file */
+  start: number;
+  end: number;
+  volume: number;
+  fade: boolean;
+}
+
+export type TCaptionStyle = 'words' | 'line' | 'boxed';
+
+export interface IProject {
+  id: string;
+  name: string;
+  shape: '16:9' | '9:16' | '1:1' | '4:5';
+  clips: IClip[];
+  texts: IText[];
+  sounds: ISound[];
+  captionStyle: TCaptionStyle;
+  captionColor: string;
+  captionSize: number;
+  captionY: number;
+}
+
+export const SHORTEST = 0.1;
+export const IMAGE_SECONDS = 5;
+
+export const emptyProject = (id: string, name: string): IProject => ({
+  id,
+  name,
+  shape: '16:9',
+  clips: [],
+  texts: [],
+  sounds: [],
+  captionStyle: 'words',
+  captionColor: '#2ff59f',
+  captionSize: 0.075,
+  captionY: 0.78,
+});
+
+export function makeClip(id: string, media: IMedia): IClip {
+  return {
+    id,
+    media,
+    start: 0,
+    end: media.kind === 'image' ? IMAGE_SECONDS : media.duration,
+    speed: 1,
+    volumes: Array.from({ length: media.audioTracks }, () => 1),
+    fit: 'fit',
+    focus: 0.5,
+    camera: { x: 0, y: 0, width: 0.25, height: 0.25 },
+    look: 'none',
+    brightness: 1,
+    contrast: 1,
+    saturation: 1,
+    motion: 'none',
+    transition: 'none',
+    transitionSeconds: 0.5,
+    captions: [],
+  };
+}
+
+export const makeText = (id: string, text: string): IText => ({
+  id,
+  text,
+  start: 0,
+  end: 4,
+  x: 0.5,
+  y: 0.2,
+  size: 0.1,
+  color: '#ffffff',
+  background: '',
+  fade: true,
+});
+
+/* ---------- time ---------- */
+
+export const clipSeconds = (clip: IClip) => (clip.end - clip.start) / clip.speed;
+
+export interface IPlaced {
+  clip: IClip;
+  /** Seconds in the project */
+  from: number;
+  to: number;
+  /** How long it is on together with the one before it */
+  overlap: number;
+}
+
+/** Clips follow each other, and a transition lets two of them run at the same time */
+export function place(clips: IClip[]): IPlaced[] {
+  let time = 0;
+  return clips.map((clip, i) => {
+    const length = clipSeconds(clip);
+    const before = clips[i - 1];
+    // Never so long that a clip would be in two transitions at once
+    const overlap =
+      before && clip.transition !== 'none'
+        ? Math.min(clip.transitionSeconds, length / 2, clipSeconds(before) / 2)
+        : 0;
+    const from = time - overlap;
+    time = from + length;
+    return { clip, from, overlap, to: time };
+  });
+}
+
+export function projectSeconds(project: IProject) {
+  const placed = place(project.clips);
+  return placed.length ? placed[placed.length - 1].to : 0;
+}
+
+/** From seconds in the project to seconds in the file */
+export const toFile = ({ clip, from }: IPlaced, time: number) =>
+  clip.start + (time - from) * clip.speed;
+
+/** The size of the result. `quality` is the shortest side: 1080 for Full HD. */
+export function outputSize(shape: IProject['shape'], quality: number) {
+  const [across, down] = shape.split(':').map(Number);
+  const scale = quality / Math.min(across, down);
+  // Video encoders want even numbers
+  const even = (size: number) => Math.round((size * scale) / 2) * 2;
+  return { width: even(across), height: even(down) };
+}
+
+/* ---------- changes ---------- */
+
+const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+
+export function changeClip(project: IProject, id: string, patch: Partial<IClip>): IProject {
+  return {
+    ...project,
+    clips: project.clips.map(clip => (clip.id === id ? tidy({ ...clip, ...patch }) : clip)),
+  };
+}
+
+function tidy(clip: IClip): IClip {
+  const speed = clamp(clip.speed, 0.25, 4);
+  const longest = clip.media.kind === 'image' ? 3600 : clip.media.duration;
+  const start = clamp(clip.start, 0, longest - SHORTEST);
+  return { ...clip, speed, start, end: clamp(clip.end, start + SHORTEST, longest) };
+}
+
+/** Cuts the clip that is on at this time in two */
+export function split(project: IProject, time: number, newId: string): IProject {
+  const placed = place(project.clips);
+  const index = placed.findIndex(({ from, to }) => time > from && time < to);
+  if (index < 0) return project;
+  const { clip } = placed[index];
+  const at = toFile(placed[index], time);
+  if (at - clip.start < SHORTEST || clip.end - at < SHORTEST) return project;
+  const clips = [...project.clips];
+  clips.splice(
+    index,
+    1,
+    { ...clip, end: at },
+    { ...clip, id: newId, start: at, transition: 'none' },
+  );
+  return { ...project, clips };
+}
+
+export function moveClip(project: IProject, id: string, index: number): IProject {
+  const clip = project.clips.find(item => item.id === id);
+  if (!clip) return project;
+  const clips = project.clips.filter(item => item !== clip);
+  clips.splice(clamp(index, 0, clips.length), 0, clip);
+  return { ...project, clips };
+}
+
+/** Takes out a clip, text or sound */
+export function removeItem(project: IProject, id: string): IProject {
+  const others = <T extends { id: string }>(items: T[]) => items.filter(item => item.id !== id);
+  return {
+    ...project,
+    clips: others(project.clips),
+    texts: others(project.texts),
+    sounds: others(project.sounds),
+  };
+}
+
+/* ---------- captions ---------- */
+
+export interface ICaption {
+  /** Seconds in the project */
+  start: number;
+  end: number;
+  words: string[];
+  /** The one that is being said */
+  active: number;
+}
+
+const LINE_LETTERS: Record<TCaptionStyle, number> = { words: 16, line: 34, boxed: 34 };
+const LINE_PAUSE = 0.6;
+
+/** Puts words together to lines that can be read at once */
+export function lines(words: IWord[], style: TCaptionStyle): IWord[][] {
+  const found: IWord[][] = [];
+  words.forEach(word => {
+    const line = found[found.length - 1];
+    const last = line?.[line.length - 1];
+    const letters = line?.reduce((sum, item) => sum + item.text.length + 1, 0) ?? 0;
+    const fits =
+      last &&
+      letters + word.text.length <= LINE_LETTERS[style] &&
+      word.start - last.end < LINE_PAUSE &&
+      !/[.!?。！？]$/.test(last.text);
+    if (fits) line.push(word);
+    else found.push([word]);
+  });
+  return found;
+}
+
+/** Every caption of the project, in order. With `words` there is one for each word. */
+export function captions(project: IProject): ICaption[] {
+  const { captionStyle } = project;
+  const found: ICaption[] = [];
+  place(project.clips).forEach(placed => {
+    const { clip, from, to, overlap } = placed;
+    // A transition would show the captions of both clips
+    const first = from + overlap;
+    const time = (seconds: number) => clamp(from + (seconds - clip.start) / clip.speed, first, to);
+    const heard = clip.captions.filter(word => word.end > clip.start && word.start < clip.end);
+    lines(heard, captionStyle).forEach(line => {
+      const words = line.map(word => word.text);
+      if (captionStyle === 'words') {
+        line.forEach((word, active) => {
+          const next = line[active + 1];
+          found.push({
+            words,
+            active,
+            start: time(word.start),
+            end: time(next ? next.start : word.end + 0.2),
+          });
+        });
+      } else {
+        found.push({
+          words,
+          active: -1,
+          start: time(line[0].start),
+          end: time(line[line.length - 1].end + 0.3),
+        });
+      }
+    });
+  });
+  // The next one replaces the one before it
+  return found
+    .map((caption, i) => ({
+      ...caption,
+      end: Math.min(caption.end, found[i + 1]?.start ?? Infinity),
+    }))
+    .filter(caption => caption.end - caption.start > 0.02);
+}
