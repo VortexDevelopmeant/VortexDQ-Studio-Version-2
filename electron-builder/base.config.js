@@ -86,11 +86,14 @@ const base = {
     resetAdHocDarwinSignature: process.platform === 'darwin' && !!process.env.SLOBS_NO_SIGN,
   },
   nsis: {
-    license: 'AGREEMENT',
+    // The installer has windows of its own, see installer-ui. They link to the terms.
+    license: null,
     oneClick: false,
     warningsAsErrors: false,
     perMachine: true,
-    allowToChangeInstallationDirectory: true,
+    // Not the standard page for it: the first window has a link to change the folder
+    allowToChangeInstallationDirectory: false,
+    uninstallerSidebar: 'installer-ui/unside.bmp',
     include: 'installer.nsh',
     // Replaces the old scripts/postinstall.js patch of app-builder-lib's
     // assistedInstaller.nsh. Requires electron-builder >= 23.0.6.

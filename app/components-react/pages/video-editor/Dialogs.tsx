@@ -11,17 +11,18 @@ import { MAX_CAMERAS } from 'services/video-editor/picture';
 import { ICredits } from 'services/video-editor/credits';
 import { changeClip, IClip, IMedia, outputSize, TFit } from 'services/video-editor/project';
 import { CameraSettings } from './Cameras';
+import { TikTokDialog } from './TikTok';
 import { CreditsFields } from './Media';
 import { fits, Row } from './Properties';
 import { useEditor } from './useEditor';
 
 const CAPTIONS = 'VortexdqStudioCaptionSettings';
 
-interface IDialog {
+export interface IDialog {
   onClose: () => void;
 }
 
-const VIDEOS = () => ({
+export const VIDEOS = () => ({
   name: $t('Videos'),
   extensions: ['mp4', 'mkv', 'mov', 'webm', 'flv', 'ts', 'm4v', 'avi'],
 });
@@ -37,18 +38,45 @@ export async function chooseFiles() {
   return filePaths;
 }
 
-function showDone(file: string) {
-  Modal.success({
-    title: $t('Your video is ready'),
-    content: file,
-    okText: $t('Show in folder'),
-    okCancel: true,
-    cancelText: $t('Close'),
-    onOk: () => remote.shell.showItemInFolder(file),
-  });
+/** What to do with videos that were just made */
+export function DoneDialog(p: IDialog & { files: string[] }) {
+  const [sending, setSending] = useState('');
+  if (sending) return <TikTokDialog file={sending} onClose={() => setSending('')} />;
+
+  return (
+    <Modal
+      visible
+      title={p.files.length > 1 ? $t('Your videos are ready') : $t('Your video is ready')}
+      footer={<Button onClick={p.onClose}>{$t('Close')}</Button>}
+      onCancel={p.onClose}
+    >
+      <List
+        dataSource={p.files}
+        renderItem={file => (
+          <List.Item
+            actions={[
+              <Button key="folder" onClick={() => remote.shell.showItemInFolder(file)}>
+                {$t('Show in folder')}
+              </Button>,
+              <Button
+                key="tiktok"
+                type="primary"
+                onClick={() => setSending(file)}
+                data-name="editor-send-tiktok"
+              >
+                {$t('Send to TikTok')}
+              </Button>,
+            ]}
+          >
+            <span title={file}>{path.basename(file)}</span>
+          </List.Item>
+        )}
+      />
+    </Modal>
+  );
 }
 
-export function ExportDialog(p: IDialog) {
+export function ExportDialog(p: IDialog & { onDone: (files: string[]) => void }) {
   const editor = useEditor();
   const { project } = editor;
   const highest = Math.max(30, ...project.clips.map(({ media }) => media.fps));
@@ -69,7 +97,7 @@ export function ExportDialog(p: IDialog) {
     editor.player?.pause();
     try {
       const settings = { quality, fps, file: filePath };
-      showDone(await Services.VideoEditorService.actions.return.exportVideo(project, settings));
+      p.onDone([await Services.VideoEditorService.actions.return.exportVideo(project, settings)]);
     } catch (e: unknown) {
       message.error((e as Error).message, 8);
     }
@@ -220,7 +248,7 @@ export function CaptionsDialog(p: IDialog & { clips: IClip[] }) {
   );
 }
 
-export function VerticalDialog(p: IDialog & { file: string }) {
+export function VerticalDialog(p: IDialog & { file: string; onDone: (files: string[]) => void }) {
   const [file, setFile] = useState(p.file);
   const [media, setMedia] = useState<IMedia | null>(null);
   const [count, setCount] = useState(3);
@@ -266,7 +294,7 @@ export function VerticalDialog(p: IDialog & { file: string }) {
         cameras: isAutomatic ? 'auto' : places.cameras,
         captions: hasCaptions ? settings : null,
       });
-      if (made.length) showDone(made[0]);
+      if (made.length) p.onDone(made);
     } catch (e: unknown) {
       message.error((e as Error).message, 8);
     }

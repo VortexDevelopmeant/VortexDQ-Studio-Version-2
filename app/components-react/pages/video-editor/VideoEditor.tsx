@@ -16,6 +16,7 @@ import {
   CaptionsDialog,
   chooseFiles,
   CreditsDialog,
+  DoneDialog,
   ExportDialog,
   ProjectsDialog,
   VerticalDialog,
@@ -23,6 +24,7 @@ import {
 import MediaPanel, { readDragged } from './Media';
 import { Player } from './player';
 import Properties from './Properties';
+import { TikTokDialog } from './TikTok';
 import Timeline, { timeText } from './Timeline';
 import { EditorContext, useEditor, useNewEditor } from './useEditor';
 import styles from './VideoEditor.m.less';
@@ -32,7 +34,7 @@ const MEDIA = 'VortexdqStudioMediaPanel';
 /** Shortest side of the preview. The finished video is made from the real files. */
 const PREVIEW_SIZE = 540;
 
-type TDialog = '' | 'credits' | 'export' | 'captions' | 'vertical' | 'projects';
+type TDialog = '' | 'credits' | 'export' | 'captions' | 'vertical' | 'projects' | 'tiktok';
 
 /** Cuts recordings, in a tab of its own */
 export default function VideoEditorPage(p: { params?: { file?: string; key?: string } }) {
@@ -65,6 +67,7 @@ function VideoEditor(p: { onReady: () => void }) {
   const page = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(20);
   const [dialog, setDialog] = useState<TDialog>('');
+  const [finished, setFinished] = useState<string[]>([]);
   const [hasPlayer, setHasPlayer] = useState(false);
   const [hasMedia, setHasMedia] = useState(() => localStorage.getItem(MEDIA) !== 'closed');
   const [isWide, setIsWide] = useState(false);
@@ -213,6 +216,9 @@ function VideoEditor(p: { onReady: () => void }) {
           {$t('Captions')}
         </Button>
         <Button onClick={() => setDialog('vertical')}>{$t('Make vertical clips')}</Button>
+        <Button onClick={() => setDialog('tiktok')} data-name="editor-tiktok">
+          {$t('Send to TikTok')}
+        </Button>
         <span className={styles.grow} />
         <Button onClick={() => setDialog('projects')}>{$t('Projects')}</Button>
         <Button type="primary" disabled={!seconds} onClick={() => setDialog('export')}>
@@ -293,7 +299,7 @@ function VideoEditor(p: { onReady: () => void }) {
       </div>
       {hasPlayer && <Timeline scale={scale} />}
 
-      {dialog === 'export' && <ExportDialog onClose={() => setDialog('')} />}
+      {dialog === 'export' && <ExportDialog onClose={() => setDialog('')} onDone={setFinished} />}
       {dialog === 'captions' && <CaptionsDialog clips={clips} onClose={() => setDialog('')} />}
       {dialog === 'credits' && <CreditsDialog onClose={() => setDialog('')} />}
       {dialog === 'projects' && <ProjectsDialog onClose={() => setDialog('')} />}
@@ -301,8 +307,11 @@ function VideoEditor(p: { onReady: () => void }) {
         <VerticalDialog
           file={(chosen[0] ?? project.clips[0])?.media.path ?? ''}
           onClose={() => setDialog('')}
+          onDone={setFinished}
         />
       )}
+      {dialog === 'tiktok' && <TikTokDialog file="" onClose={() => setDialog('')} />}
+      {!!finished.length && <DoneDialog files={finished} onClose={() => setFinished([])} />}
     </div>
   );
 }

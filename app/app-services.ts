@@ -123,6 +123,7 @@ export { StreamFixerService } from 'services/stream-fixer';
 export { AiAgentsService } from 'services/ai-agents';
 export { AutoDirectorService } from 'services/auto-director';
 export { StreamProofService } from 'services/stream-proof';
+export { TikTokClipsService } from 'services/tiktok-clips';
 export { ChatToolsService } from 'services/chat-tools';
 export { HighlightsService } from 'services/highlights';
 export { SpeechService } from 'services/speech';
@@ -215,6 +216,7 @@ import { StreamFixerService } from 'services/stream-fixer';
 import { AiAgentsService } from 'services/ai-agents';
 import { AutoDirectorService } from 'services/auto-director';
 import { StreamProofService } from 'services/stream-proof';
+import { TikTokClipsService } from 'services/tiktok-clips';
 import { ChatToolsService } from 'services/chat-tools';
 import { HighlightsService } from 'services/highlights';
 import { SpeechService } from 'services/speech';
@@ -331,6 +333,7 @@ export const AppServices = {
   AiAgentsService,
   AutoDirectorService,
   StreamProofService,
+  TikTokClipsService,
   ChatToolsService,
   HighlightsService,
   SpeechService,

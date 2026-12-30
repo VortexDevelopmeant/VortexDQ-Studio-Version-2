@@ -112,6 +112,18 @@ public static class Screens {
 
   public static void PutBehind(IntPtr window, IntPtr other) { SetWindowPos(window, other, 0, 0, 0, 0, 0x13); }
 
+  struct Point { public int X, Y; }
+  [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr window, ref Point point);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+
+  // In a window, from its top left corner
+  public static void ClickIn(IntPtr window, int x, int y) {
+    var point = new Point { X = x, Y = y };
+    ClientToScreen(window, ref point);
+    SetForegroundWindow(window);
+    Click(point.X, point.Y);
+  }
+
   public static void Click(int x, int y) {
     SetCursorPos(x, y);
     mouse_event(2, 0, 0, 0, IntPtr.Zero);
@@ -129,6 +141,32 @@ public static class Screens {
   static bool Is(byte part, bool full) { return full ? part > 235 : part < 20; }
 }
 '@
+
+# Installs with the mouse, the way a person does. The other runs install silently, like updates do.
+function Install-ByHand([string] $file) {
+  $process = Start-Process -FilePath $file -PassThru
+  $null = $process.Handle
+  $deadline = (Get-Date).AddMinutes(15)
+  do {
+    Start-Sleep -Seconds 2
+    $process.Refresh()
+    if ((Get-Date) -gt $deadline -or $process.HasExited) { throw 'The installer has no window' }
+  } until ($process.MainWindowHandle -ne 0)
+  Start-Sleep -Seconds 4
+  Save-Screenshot 'installer-1-start'
+  [Screens]::ClickIn($process.MainWindowHandle, 450, 228)
+  Start-Sleep -Seconds 6
+  Save-Screenshot 'installer-2-installing'
+  while (-not $process.HasExited) {
+    if ((Get-Date) -gt $deadline) { throw 'The installer did not finish' }
+    # The Close button. There is nothing in this place before the last page.
+    Save-Screenshot 'installer-3-done'
+    [Screens]::ClickIn($process.MainWindowHandle, 632, 260)
+    if ($process.WaitForExit(8000)) { break }
+    $process.Refresh()
+  }
+  if ($process.ExitCode -ne 0) { throw "The installer ended with code $($process.ExitCode)" }
+}
 
 # Copies the screen with Stream Proof on and off, with a pink window behind Studio and a cyan picture
 # in the preview, which belongs to the video engine and not to Studio itself
@@ -335,7 +373,7 @@ if ($isOldApp) {
 }
 Write-Host "$From installed"
 
-Install $Installer @('/S') 15
+if ($From -eq '1.23.2.0') { Install-ByHand $Installer } else { Install $Installer @('/S') 15 }
 if (-not (Test-Path $newApp)) { throw 'The new app was not installed' }
 $wanted = (Get-Content package.json -Raw | ConvertFrom-Json).version
 $installed = (Get-Item $newApp).VersionInfo.FileVersion
