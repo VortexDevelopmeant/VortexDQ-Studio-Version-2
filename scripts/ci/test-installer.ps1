@@ -172,24 +172,35 @@ function Test-StreamProof {
     $shown = Get-StudioWindows
     Use-Tool 'set_stream_proof' @{ on = $true } | Out-Null
     $on = Measure-Screen 'stream-proof-on'
+    $hiddenAgain = Get-StudioWindows
     Use-Tool 'set_stream_proof' @{ on = $false } | Out-Null
+    $offAgain = Measure-Screen 'stream-proof-off-again'
 
-    # Closes the tip that covers the switches at the top
-    [Screens]::Click(938, 52)
-    [Screens]::PutBehind($behind.Handle, $studio)
-    Start-Sleep -Seconds 3
-    Save-Screenshot 'stream-proof-switches'
+    # The way a person does it. First closes the tip that covers the switches at the top.
+    $clicked = $null
+    if ($env:SLD_TESTS_SKIP_ONBOARDING) {
+      [Screens]::Click(938, 52)
+      $null = Measure-Screen 'stream-proof-switches'
+      [Screens]::Click(753, 52)
+      $clicked = Measure-Screen 'stream-proof-clicked'
+      Use-Tool 'set_stream_proof' @{ on = $false } | Out-Null
+    }
     Use-Tool 'switch_scene' @{ scene = 'Scene' } | Out-Null
     Use-Tool 'remove_scene' @{ scene = 'Cyan' } | Out-Null
   } finally {
     $behind.Close()
   }
-  Write-Host "Stream Proof, windows at the start:`n$($hidden -join "`n")`nWindows when off:`n$($shown -join "`n")"
-  Write-Host "Stream Proof: at the start, off, on: behind Studio $($atStart.pink)%, $($off.pink)%, $($on.pink)%; preview $($atStart.preview)%, $($off.preview)%, $($on.preview)%"
-  $open = @($hidden | Where-Object { $_ -match '^visible\|' -and $_ -notmatch '\|17\|' })
+  $report = "Stream Proof, windows at the start:`n$($hidden -join "`n")`nWindows when off:`n$($shown -join "`n")`nWindows when on again:`n$($hiddenAgain -join "`n")"
+  $report += "`nStream Proof: at the start, off, on: behind Studio $($atStart.pink)%, $($off.pink)%, $($on.pink)%; preview $($atStart.preview)%, $($off.preview)%, $($on.preview)%"
+  $report += "`nOff again: $($offAgain.pink)%, preview $($offAgain.preview)%; clicked on: $($clicked.pink)%, preview $($clicked.preview)%"
+  Write-Host $report
+  $report | Out-File "$OutputDirectory\stream-proof.txt"
+  $open = @(@($hidden) + @($hiddenAgain) | Where-Object { $_ -match '^visible\|' -and $_ -notmatch '\|17\|' })
   if ($open) { throw "Stream Proof: this window is not hidden: $($open[0])" }
   if (-not @($hidden | Where-Object { $_ -match '^visible\|17\|' })) { throw 'Stream Proof: Studio has no hidden window' }
-  if (@($shown | Where-Object { $_ -match '\|17\|' })) { throw 'Stream Proof: a window is still hidden after turning it off' }
+  if (@($shown | Where-Object { $_ -match '^visible\|17\|' })) { throw 'Stream Proof: a window is still hidden after turning it off' }
+  if ($clicked -and ($clicked.pink -lt 85 -or $clicked.preview -gt 0)) { throw "Stream Proof: clicking the switch did not hide Studio ($($clicked.pink)%, $($clicked.preview)%)" }
+  if ($offAgain.pink -gt 40) { throw "Stream Proof: Studio did not come back ($($offAgain.pink)%)" }
   if ($off.pink -gt 40) { throw "Stream Proof: Studio does not cover the screen when off ($($off.pink)%)" }
   if ($atStart.pink -lt 85 -or $on.pink -lt 85) { throw "Stream Proof: Studio is still in the picture ($($atStart.pink)%, $($on.pink)%)" }
   if ($atStart.preview -gt 0 -or $on.preview -gt 0) { throw "Stream Proof: the preview is still in the picture ($($atStart.preview)%, $($on.preview)%)" }

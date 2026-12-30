@@ -320,8 +320,8 @@ float4 wizard(float4 o, float2 p, float px) {
 float4 flowers(float4 o, float2 p, float px) {
 	float slot = clamp(floor(p.x / 0.42 + 0.5), -3.0, 3.0);
 	float2 q = float2(p.x - slot * 0.42, p.y + 1.08 - 0.055 * slot * slot);
-	float line = abs(p.y + 1.08 - 0.31 * p.x * p.x) - 0.05;
-	o = paint(o, max(line, abs(p.x) - 1.3), float3(0.2, 0.45, 0.18), 1.0, px);
+	float stroke = abs(p.y + 1.08 - 0.31 * p.x * p.x) - 0.05;
+	o = paint(o, max(stroke, abs(p.x) - 1.3), float3(0.2, 0.45, 0.18), 1.0, px);
 	o = paint(o, ellipse(turn(q - float2(0.2, 0.05), 0.6), float2(0.16, 0.07)), float3(0.3, 0.6, 0.25), 1.0, px);
 	float around = atan2(q.y, q.x);
 	float petals = length(q) - 0.2 - 0.07 * cos(around * 5.0 + slot);
@@ -550,8 +550,8 @@ float4 skull(float4 o, float2 p, float2 nose, float2 mouth, float px) {
 	float2 n = float2(abs(p.x - nose.x), p.y - nose.y - 0.16);
 	o = paint(o, max(spike(n, 0.2, 0.42), 0.03 - n.x) - 0.03, float3(0.05, 0.05, 0.06), 1.0, px);
 	float2 m = p - mouth;
-	float line = abs(m.y - 0.12 * m.x * m.x + 0.02) - 0.03;
-	o = paint(o, max(line, abs(m.x) - 0.72), float3(0.05, 0.05, 0.06), 1.0, px);
+	float stroke = abs(m.y - 0.12 * m.x * m.x + 0.02) - 0.03;
+	o = paint(o, max(stroke, abs(m.x) - 0.72), float3(0.05, 0.05, 0.06), 1.0, px);
 	float teeth = max(abs(frac(m.x / 0.2 + 0.5) - 0.5) * 0.2 - 0.02, max(abs(m.y) - 0.19, abs(m.x) - 0.65));
 	o = paint(o, teeth, float3(0.05, 0.05, 0.06), 1.0, px);
 	return paint(o, ellipse(turn(q - float2(1.0, 0.75), 0.6), float2(0.14, 0.42)), float3(0.25, 0.24, 0.24), 0.7, px + 0.08);
