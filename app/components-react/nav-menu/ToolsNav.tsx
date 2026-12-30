@@ -38,6 +38,7 @@ export function useToolsNav() {
     VortexdqAccountService,
     SourcesService,
     StreamAlertsService,
+    ChatToolsService,
     LiveCamerasService,
     AutoDirectorService,
     AiAgentsService,
@@ -161,6 +162,15 @@ export function useToolsNav() {
         className={cx(styles.compact, styles.iconOnly)}
         wrapperClassName={styles.toolsNav}
         data-testid="nav-alerts"
+      />
+
+      <MenuItem
+        title={$t('Chat Tools')}
+        icon={<i className="icon-community" />}
+        onClick={() => ChatToolsService.actions.showWindow()}
+        className={cx(styles.compact, styles.iconOnly)}
+        wrapperClassName={styles.toolsNav}
+        data-testid="nav-chat-tools"
       />
 
       <MenuItem

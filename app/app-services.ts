@@ -122,6 +122,7 @@ export { FriendsService } from 'services/friends';
 export { StreamFixerService } from 'services/stream-fixer';
 export { AiAgentsService } from 'services/ai-agents';
 export { AutoDirectorService } from 'services/auto-director';
+export { ChatToolsService } from 'services/chat-tools';
 export { LiveCamerasService } from 'services/live-cameras';
 export { DualOutputService } from 'services/dual-output';
 export { VisionService } from 'services/vision';
@@ -207,6 +208,7 @@ import { FriendsService } from 'services/friends';
 import { StreamFixerService } from 'services/stream-fixer';
 import { AiAgentsService } from 'services/ai-agents';
 import { AutoDirectorService } from 'services/auto-director';
+import { ChatToolsService } from 'services/chat-tools';
 import { LiveCamerasService } from 'services/live-cameras';
 import { PlatformAuthService } from 'services/platform-auth';
 import { StreamAlertsService } from 'services/stream-alerts';
@@ -316,6 +318,7 @@ export const AppServices = {
   StreamFixerService,
   AiAgentsService,
   AutoDirectorService,
+  ChatToolsService,
   LiveCamerasService,
   HardwareService,
   NavMenuService,

@@ -16,6 +16,7 @@ import { Services } from 'components-react/service-provider';
 import Chat from 'components-react/root/Chat';
 import styles from './Multichat.m.less';
 import Tooltip from 'components-react/shared/Tooltip';
+import TopChatters from 'components-react/shared/TopChatters';
 import PlatformAppPageView from 'components-react/shared/PlatformAppPageView';
 import { useVuex } from 'components-react/hooks';
 import { $i } from 'services/utils';
@@ -361,6 +362,7 @@ function MultichatContents(p: ILayoutElementProps) {
       {/* In the dock these tools are in the dock header, so only show them here otherwise */}
       {!p.inDock && <MultichatTitleBar />}
       <div className={styles.multichatExpandedContents}>
+        <TopChatters />
         {!hideStyleBlockers &&
           platformChatEnabled &&
           (hasMultichatFeature('chat-offline') ||

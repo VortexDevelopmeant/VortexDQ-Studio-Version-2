@@ -22,6 +22,7 @@ test('Kick chat messages keep their emotes', t => {
     id: 'm1',
     userId: 'kick-5',
     name: 'Ann',
+    role: '',
     parts: [
       { text: 'hi ' },
       { text: 'KEKW', image: 'https://files.kick.com/emotes/37226/fullsize' },

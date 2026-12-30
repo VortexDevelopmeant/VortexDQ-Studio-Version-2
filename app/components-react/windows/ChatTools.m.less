@@ -1,0 +1,52 @@
+@import '../../styles/index';
+
+.section {
+  padding-bottom: 24px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.grow {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.short {
+  flex: none;
+  width: 140px;
+}
+
+.number {
+  flex: none;
+  width: 28px;
+  text-align: right;
+}
+
+.field {
+  display: block;
+  margin: 12px 0;
+}
+
+.top {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+
+  span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

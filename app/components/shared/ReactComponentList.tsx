@@ -131,6 +131,14 @@ export class AutoDirector extends ReactComponent {}
 
 @Component({
   props: {
+    name: { default: 'ChatTools' },
+    wrapperStyles: { default: () => ({ height: '100%' }) },
+  },
+})
+export class ChatTools extends ReactComponent {}
+
+@Component({
+  props: {
     name: { default: 'AiAgents' },
     wrapperStyles: { default: () => ({ height: '100%' }) },
   },

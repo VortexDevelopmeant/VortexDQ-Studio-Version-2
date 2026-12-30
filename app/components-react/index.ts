@@ -8,6 +8,7 @@ import GuestCamProperties from './windows/GuestCamProperties';
 import StreamAlerts from './windows/StreamAlerts';
 import LiveCameras from './windows/LiveCameras';
 import AutoDirector from './windows/AutoDirector';
+import ChatTools from './windows/ChatTools';
 import AiAgents from './windows/AiAgents';
 import News from './windows/notifications/News';
 import PerformanceMetrics from './shared/PerformanceMetrics';
@@ -69,6 +70,7 @@ export const components = {
   StreamAlerts: createRoot(StreamAlerts),
   LiveCameras: createRoot(LiveCameras),
   AutoDirector: createRoot(AutoDirector),
+  ChatTools: createRoot(ChatTools),
   AiAgents: createRoot(AiAgents),
   News,
   PerformanceMetrics,
