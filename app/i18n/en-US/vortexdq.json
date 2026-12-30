@@ -217,5 +217,10 @@
   "Show guests' screens": "Show guests' screens",
   "Showing: a guest's screen": "Showing: a guest's screen",
   "Pick your scenes to turn it on.": "Pick your scenes to turn it on.",
-  "Watches the screens of guests who share theirs, and shows the one where most is going on. Guests have to be on the stream.": "Watches the screens of guests who share theirs, and shows the one where most is going on. Guests have to be on the stream."
+  "Watches the screens of guests who share theirs, and shows the one where most is going on. Guests have to be on the stream.": "Watches the screens of guests who share theirs, and shows the one where most is going on. Guests have to be on the stream.",
+  "Kick does not accept more than 1080p.": "Kick does not accept more than 1080p.",
+  "You stream in %{size}. Set Output (Scaled) Resolution to 1920x1080 in Settings > Video.": "You stream in %{size}. Set Output (Scaled) Resolution to 1920x1080 in Settings > Video.",
+  "Bitrate lowered from %{from} to %{to} Kbps. Kick cuts off streams above 8000.": "Bitrate lowered from %{from} to %{to} Kbps. Kick cuts off streams above 8000.",
+  "%{name} keeps cutting off your stream, because the bitrate is too high.": "%{name} keeps cutting off your stream, because the bitrate is too high.",
+  "%{name} keeps cutting off your stream. Try a lower bitrate.": "%{name} keeps cutting off your stream. Try a lower bitrate."
 }

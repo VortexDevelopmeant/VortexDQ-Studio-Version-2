@@ -2,7 +2,8 @@
 
 Started by multistream.py, once per destination. The two addresses hold secrets, so they arrive on
 stdin and not as arguments, which every user on the server could read. Nothing here may print them:
-stdout only gets "sending", or one of the fixed words in `Failed` when it ends.
+stdout only gets "sending", one of the fixed words in `Failed` when it ends, and a line that starts
+with "end" and says which side ended it, after how many seconds and at what bitrate.
 """
 import os
 import select
@@ -17,6 +18,7 @@ TIMEOUT = 15
 SET_CHUNK_SIZE, ABORT, ACK, USER_CONTROL, WINDOW, BANDWIDTH = range(1, 7)
 AUDIO, VIDEO, DATA, COMMAND = 8, 9, 18, 20
 MAX_MESSAGE = 16 * 1024 * 1024
+CHUNK = 4096  # what OBS uses, so every platform is known to handle it
 
 
 class Failed(Exception):
@@ -138,8 +140,7 @@ class Rtmp:
         theirs = bytes(self.buffer[1:1537])
         del self.buffer[: 1 + 1536 * 2]
         self.write(theirs)
-        # Bigger chunks mean fewer headers
-        self.send(2, SET_CHUNK_SIZE, struct.pack(">I", 65536))
+        self.send(2, SET_CHUNK_SIZE, struct.pack(">I", CHUNK))
 
     def write(self, data):
         try:
@@ -164,8 +165,8 @@ class Rtmp:
         return True
 
     def send(self, channel, kind, payload, timestamp=0, stream=0):
-        """Everything is sent as one chunk per 65536 bytes, with a full header"""
-        size = 128 if kind == SET_CHUNK_SIZE else 65536
+        """Everything is sent as one chunk per CHUNK bytes, with a full header"""
+        size = 128 if kind == SET_CHUNK_SIZE else CHUNK
         timestamp &= 0xFFFFFFFF
         extended = struct.pack(">I", timestamp) if timestamp >= 0xFFFFFF else b""
         header = (
@@ -345,11 +346,125 @@ def describe(kind, payload):
     return first & 0x0F == 7 and payload[1] == 0, first >> 4 == 1
 
 
+class Bits:
+    """Reads the numbers in an H.264 header"""
+
+    def __init__(self, data):
+        data = data.replace(b"\x00\x00\x03", b"\x00\x00")
+        self.bits, self.position = "".join(f"{byte:08b}" for byte in data), 0
+
+    def take(self, count):
+        self.position += count
+        if self.position > len(self.bits):
+            raise ValueError("too short")
+        return int(self.bits[self.position - count : self.position] or "0", 2)
+
+    def number(self):
+        zeros = 0
+        while not self.take(1):
+            zeros += 1
+        return (1 << zeros) - 1 + self.take(zeros)
+
+    def signed(self):
+        value = self.number()
+        return (value + 1) // 2 if value % 2 else -(value // 2)
+
+
+def video_details(setup):
+    """Reads the size and frame rate from the setup message of an H.264 stream"""
+    config = setup[5:]
+    size = struct.unpack_from(">H", config, 6)[0]
+    bits = Bits(config[9 : 8 + size])
+    profile = bits.take(8)
+    bits.take(16)
+    bits.number()
+    chroma = 1
+    if profile in (100, 110, 122, 244, 44, 83, 86, 118, 128):
+        chroma = bits.number()
+        if chroma == 3:
+            bits.take(1)
+        bits.number(), bits.number(), bits.take(1)
+        if bits.take(1):  # scaling lists
+            for index in range(8 if chroma != 3 else 12):
+                last = following = 8
+                if bits.take(1):
+                    for _ in range(16 if index < 6 else 64):
+                        if following:
+                            following = (last + bits.signed()) % 256
+                        last = following or last
+    bits.number()
+    order = bits.number()
+    if order == 0:
+        bits.number()
+    elif order == 1:
+        bits.take(1), bits.signed(), bits.signed()
+        for _ in range(bits.number()):
+            bits.signed()
+    bits.number(), bits.take(1)
+    width, height = (bits.number() + 1) * 16, (bits.number() + 1) * 16
+    if not bits.take(1):  # interlaced
+        height *= 2
+        bits.take(1)
+    bits.take(1)
+    if bits.take(1):
+        left, right, top, bottom = (bits.number() for _ in range(4))
+        width -= (left + right) * (2 if chroma in (1, 2) else 1)
+        height -= (top + bottom) * (2 if chroma == 1 else 1)
+    details = {"width": width, "height": height}
+    try:
+        if bits.take(1):
+            if bits.take(1) and bits.take(8) == 255:
+                bits.take(32)
+            if bits.take(1):
+                bits.take(1)
+            if bits.take(1):
+                bits.take(4)
+                if bits.take(1):
+                    bits.take(24)
+            if bits.take(1):
+                bits.number(), bits.number()
+            if bits.take(1):
+                unit, scale = bits.take(32), bits.take(32)
+                if unit and 1 <= scale / unit / 2 <= 240:
+                    details["framerate"] = round(scale / unit / 2, 3)
+    except ValueError:
+        pass  # The frame rate is optional
+    return details
+
+
+def metadata(setups):
+    """What OBS tells a platform before the video. The media server leaves most of it out."""
+    details = {}
+    video, audio = setups.get(VIDEO), setups.get(AUDIO)
+    if video and video[0] & 0x8F == 7:
+        details.update({"videocodecid": 7})
+        try:
+            details.update(video_details(video))
+        except (ValueError, IndexError, struct.error):
+            pass
+    if audio and audio[0] >> 4 == 10 and len(audio) >= 4:
+        config = struct.unpack(">H", audio[2:4])[0]
+        rates = (96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000)
+        rate, channels = config >> 7 & 15, config >> 3 & 15
+        details.update({"audiocodecid": 10, "audiosamplesize": 16})
+        if rate < len(rates):
+            details["audiosamplerate"] = rates[rate]
+        if channels:
+            details.update({"audiochannels": channels, "stereo": channels == 2})
+    return {**details, "encoder": "VortexDQ Studio"}
+
+
 def copy(source_url, target_url, ca_file):
     source = Rtmp(source_url, ca_file)
     source.play()
     target = Rtmp(target_url, ca_file)
-    target.publish()
+    try:
+        target.publish()
+    except Failed as failure:
+        failure.side = "target"
+        raise
+    started, sent, side = time.monotonic(), 0, "source"
+    setups = {}
 
     start = None
     first_seen = time.monotonic()
@@ -362,16 +477,15 @@ def copy(source_url, target_url, ca_file):
                 if kind == COMMAND:
                     check_refused(decode(payload))
                     continue
-                if kind == DATA:
-                    if payload.startswith(encode("onMetaData")):
-                        target.send(4, DATA, encode("@setDataFrame") + payload, 0, target.stream_id)
-                    continue
                 if kind not in (AUDIO, VIDEO) or not payload:
                     continue
 
                 last_data = time.monotonic()
                 has_video = has_video or kind == VIDEO
                 is_setup, is_picture = describe(kind, payload)
+                if is_setup and start is None:
+                    setups[kind] = payload  # sent when the picture starts, after the details
+                    continue
                 if not is_setup and start is None:
                     # Platforms want a stream that begins with a whole picture, at zero.
                     # Sound without any picture is let through after a while.
@@ -379,24 +493,39 @@ def copy(source_url, target_url, ca_file):
                     if not (is_picture or (kind == AUDIO and not has_video and waited)):
                         continue
                     start = timestamp
+                    side = "target"
+                    details = encode("@setDataFrame", "onMetaData", metadata(setups))
+                    target.send(4, DATA, details, 0, target.stream_id)
+                    for setup, data in sorted(setups.items(), reverse=True):
+                        channel = 6 if setup == VIDEO else 4
+                        target.send(channel, setup, data, 0, target.stream_id)
                 elapsed = 0 if start is None else max(0, timestamp - start)
+                side = "target"
                 target.send(6 if kind == VIDEO else 4, kind, payload, elapsed, target.stream_id)
+                sent += len(payload)
                 if start is not None and last_data - reported > 2:
                     print("sending", flush=True)
                     reported = last_data
 
+            side = "source"
             if time.monotonic() - last_data > TIMEOUT:
                 return
             ready, _, _ = select.select([source.socket, target.socket], [], [], 1)
             if target.socket in ready:
+                side = "target"
                 while target.read():
                     pass
                 for kind, _, payload in target.messages():
                     if kind == COMMAND:
                         check_refused(decode(payload))
             if source.socket in ready:
+                side = "source"
                 source.read()
     finally:
+        seconds = time.monotonic() - started
+        error = sys.exc_info()[1]
+        name = getattr(error, "reason", type(error).__name__ if error else "quiet")
+        print(f"end {side} {seconds:.0f} {sent * 8 / 1000 / max(1, seconds):.0f} {name}", flush=True)
         target.finish()
 
 

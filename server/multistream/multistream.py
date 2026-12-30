@@ -44,6 +44,7 @@ USAGE_FILE = os.path.join(ENV("STATE_DIRECTORY", "."), "usage.json")
 MAX_TARGETS = int(ENV("MULTISTREAM_MAX_TARGETS", "4"))  # per stream
 MAX_TOTAL_TARGETS = int(ENV("MULTISTREAM_MAX_TOTAL_TARGETS", "24"))  # everyone together
 MAX_KBPS = int(ENV("MULTISTREAM_MAX_KBPS", "10000"))
+PLATFORM_KBPS = {"kick": 8200}  # Kick cuts off a stream above 8.5 Mbps
 DAILY_GB = float(ENV("MULTISTREAM_DAILY_GB", "150"))  # sent to platforms, per user
 
 START_TIMEOUT = float(ENV("MULTISTREAM_START_TIMEOUT", "300"))
@@ -166,6 +167,8 @@ class Target:
         self.process = None
         self.reason = ""  # why it failed: unreachable, certificate or refused
         self.failures = 0
+        self.drops = 0  # times it was cut off after it worked
+        self.kbps = 0
         self.retry_at = 0.0
         self.started = self.heard = 0.0
 
@@ -196,6 +199,10 @@ class Target:
                 self.heard = time.monotonic()
             elif word in ("unreachable", "certificate", "refused"):
                 self.reason = word
+            elif re.fullmatch(r"end (source|target) \d+ \d+ \w+", word):
+                _, side, seconds, kbps, error = word.split()
+                self.kbps = int(kbps)
+                log(f"{self.platform}: {side} ended it after {seconds} s at {kbps} kbps ({error})")
         process.stdout.close()
 
     def check(self):
@@ -209,6 +216,11 @@ class Target:
             return
         self.process.wait()
         self.process = None
+        if self.state == "live":
+            self.drops += 1
+            limit = PLATFORM_KBPS.get(self.platform)
+            if limit and self.kbps > limit:
+                self.reason = "bitrate"
         self.failures += 1
         self.state = "failed" if self.failures >= MAX_FAILURES else "retrying"
         self.retry_at = now + min(30, 2**self.failures)
@@ -247,7 +259,10 @@ class Session:
         return {
             "state": self.state,
             "reason": self.reason,
-            "targets": [{"name": t.name, "state": t.state, "reason": t.reason} for t in self.targets],
+            "targets": [
+                {"name": t.name, "state": t.state, "reason": t.reason, "drops": t.drops}
+                for t in self.targets
+            ],
         }
 
 
