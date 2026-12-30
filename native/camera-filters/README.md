@@ -1,6 +1,6 @@
 # Camera filters
 
-An OBS plugin with three filters for webcams, guests and every other picture:
+An OBS plugin with three filters for webcams, guests and every other picture, and one for voices:
 
 - **Background Removal** (`vortexdq_background_removal`): removes, blurs or replaces the background.
   Runs on the graphics card. The work is done by
@@ -12,6 +12,9 @@ An OBS plugin with three filters for webcams, guests and every other picture:
   [YuNet](https://github.com/ShiqiYu/libfacedetection) (BSD-3-Clause) on a thread of its own.
 - **Camera Effects** (`vortexdq_camera_effects`): old video tape, glitch, pixels, comic, neon and so on
   for the whole picture. Drawn by `src/look-filter.cpp`.
+- **Voice Effects** (`vortexdq_voice`): a clearer voice, or a deep, high, monster, robot, radio, alien
+  or cave voice. The sound is made by `src/voice.hpp`, tested by `test/voice.cpp`:
+  `g++ -std=c++20 -O2 test/voice.cpp -o voice && ./voice`
 
 `background-changes.cmake` changes the background removal in three ways: soft edges, an outline that is
 evened out over time (`src/steady-mask.hpp`), and a new outline for every frame that changed. The

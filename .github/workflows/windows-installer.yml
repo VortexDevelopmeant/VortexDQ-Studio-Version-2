@@ -36,7 +36,8 @@ jobs:
             --rootDir . --outDir test-dist test/regular/app-updater.ts test/regular/youtube-text.ts \
             test/regular/youtube-events.ts test/regular/stream-fixer.ts \
             test/regular/ai-agents.ts test/regular/auto-director.ts test/regular/live-cameras.ts \
-            test/regular/kick.ts test/regular/crash-report.ts test/regular/chat-tools.ts
+            test/regular/kick.ts test/regular/crash-report.ts test/regular/chat-tools.ts \
+            test/regular/highlights.ts test/regular/speech.ts
           node .yarn/releases/yarn-3.1.1.cjs ava -v test-dist/test/regular/*.js
 
   build:
@@ -74,6 +75,9 @@ jobs:
             exit 1
           }
           Copy-Item native-build/Release/vortexdq-camera-filters.dll node_modules/obs-studio-node/obs-plugins/64bit/
+      - name: Get the speech programs
+        shell: pwsh
+        run: .\scripts\ci\get-speech.ps1
       - name: Compile
         run: yarn compile:production
         env:

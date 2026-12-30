@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo } from 'react';
 import cx from 'classnames';
 import * as remote from '@electron/remote';
-import { Tooltip } from 'antd';
+import { Tabs, Tooltip } from 'antd';
 import { $t } from 'services/i18n';
 import { ModalLayout } from 'components-react/shared/ModalLayout';
 import styles from './RecordingHistory.m.less';
+import Highlights from './Highlights';
 import AutoProgressBar from 'components-react/shared/AutoProgressBar';
 import { GetSLID } from 'components-react/highlighter/clips/Export/StorageUpload';
 import { ENotificationType } from 'services/notifications';
@@ -13,12 +14,8 @@ import { Services } from '../service-provider';
 import { initStore, useController } from '../hooks/zustand';
 import { useVuex } from '../hooks';
 import Translate from 'components-react/shared/Translate';
-import uuid from 'uuid/v4';
-import { ENavMenuKey } from 'services/nav-menu';
 import { $i } from 'services/utils';
 import { IRecordingEntry, IUploadError } from 'services/recording-mode';
-import { EGame } from 'services/highlighter/models/ai-highlighter.models';
-import { ITempRecordingInfo } from 'services/highlighter/models/highlighter.models';
 import { confirmAsync, promptAction } from 'components-react/modals';
 import XPostForm, {
   buildXPostOptions,
@@ -55,8 +52,6 @@ class RecordingHistoryController {
   private UserService = Services.UserService;
   private SharedStorageService = Services.SharedStorageService;
   private NotificationsService = Services.NotificationsService;
-  private HighlighterService = Services.HighlighterService;
-  private NavigationService = Services.NavigationService;
   private YoutubeService = Services.YoutubeService;
   private TwitterPlatformService = Services.TwitterPlatformService;
   private MagicLinkService = Services.MagicLinkService;
@@ -91,11 +86,6 @@ class RecordingHistoryController {
 
   get uploadOptions() {
     const opts = [
-      {
-        label: `${$t('Get highlights')}`,
-        value: 'highlighter',
-        icon: 'icon-highlighter',
-      },
       {
         label: $t('Edit'),
         value: 'edit',
@@ -169,18 +159,6 @@ class RecordingHistoryController {
 
   handleSelect(recording: IRecordingEntry, platform: string) {
     if (this.isUploadInProgress()) return;
-    if (platform === 'highlighter') {
-      const tempRecordingInfo: ITempRecordingInfo = {
-        recordingPath: recording.filename,
-        streamInfo: { id: 'rec_' + uuid(), game: EGame.UNSET },
-        source: 'recordings-tab',
-      };
-      this.HighlighterService.setTempRecordingInfo(tempRecordingInfo);
-
-      this.NavigationService.actions.navigate('Highlighter', {}, ENavMenuKey.Highlighter);
-      return;
-    }
-
     if (platform === 'youtube') return this.askAndUploadToYoutube(recording);
     if (platform === 'x') return this.askAndUploadToX(recording);
     if (platform === 'remove') return this.removeEntry(recording.timestamp);
@@ -408,7 +386,14 @@ export default function RecordingHistoryPage(p: { className?: string }) {
   const controller = useMemo(() => new RecordingHistoryController(), []);
   return (
     <RecordingHistoryCtx.Provider value={controller}>
-      <RecordingHistory className={p.className} />
+      <Tabs className={cx(styles.tabs, p.className)} defaultActiveKey="recordings">
+        <Tabs.TabPane key="recordings" tab={$t('Recordings')}>
+          <RecordingHistory />
+        </Tabs.TabPane>
+        <Tabs.TabPane key="highlights" tab={$t('Highlights')}>
+          <Highlights />
+        </Tabs.TabPane>
+      </Tabs>
     </RecordingHistoryCtx.Provider>
   );
 }
@@ -416,7 +401,6 @@ export default function RecordingHistoryPage(p: { className?: string }) {
 export function RecordingHistory(p: { className?: string }) {
   const controller = useController(RecordingHistoryCtx);
   const { formattedTimestamp, showFile, handleSelect, postError } = controller;
-  const aiHighlighterFeatureEnabled = Services.HighlighterService.aiHighlighterFeatureEnabled;
   const { uploadInfo, uploadOptions, recordings, hasSLID } = useVuex(() => ({
     recordings: controller.recordings,
     uploadOptions: controller.uploadOptions,
@@ -449,26 +433,17 @@ export function RecordingHistory(p: { className?: string }) {
   function UploadActions(p: { recording: IRecordingEntry }) {
     return (
       <div className={styles.actionGroup}>
-        {uploadOptions
-          .map(option => {
-            if (option.value === 'highlighter' && !aiHighlighterFeatureEnabled) {
-              return null;
-            }
-            return (
-              <div
-                className={styles.action}
-                key={option.value}
-                style={{
-                  color: `var(--${option.value === 'edit' ? 'teal' : 'title'})`,
-                }}
-                onClick={() => handleSelect(p.recording, option.value)}
-              >
-                <i className={option.icon} />
-                <span>{option.label}</span>
-              </div>
-            );
-          })
-          .filter(Boolean)}
+        {uploadOptions.map(option => (
+          <div
+            className={styles.action}
+            key={option.value}
+            style={{ color: `var(--${option.value === 'edit' ? 'teal' : 'title'})` }}
+            onClick={() => handleSelect(p.recording, option.value)}
+          >
+            <i className={option.icon} />
+            <span>{option.label}</span>
+          </div>
+        ))}
       </div>
     );
   }

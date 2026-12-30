@@ -124,6 +124,8 @@ export class StreamAlertsService extends Service {
 
   /** Someone wrote something, on any platform */
   chatMessage = new Subject<void>();
+  /** A donation, raid or gift */
+  bigEvent = new Subject<void>();
   /** The song widget has played this one */
   songEnded = new Subject<string>();
   /** Reads every message first. Says false when it should not be on the stream. */
@@ -268,6 +270,7 @@ export class StreamAlertsService extends Service {
       giveaway: { name: $t('Giveaway'), width: 600, height: 240 },
       countdown: { name: $t('Countdown'), width: 600, height: 240 },
       songs: { name: $t('Song Requests'), width: 480, height: 350 },
+      subtitles: { name: $t('Subtitles'), width: 1400, height: 260 },
     }[kind];
     scene.createAndAddSource(this.sourcesService.views.suggestName(name), 'browser_source', {
       ...size,
@@ -339,6 +342,7 @@ export class StreamAlertsService extends Service {
   }
 
   private enqueue(alert: IAlert, force = false) {
+    if (!force && ['gift', 'bits', 'superchat', 'raid'].includes(alert.type)) this.bigEvent.next();
     const type = this.settings.types.find(item => item.type === alert.type);
     if (!type || (!type.enabled && !force)) return;
 

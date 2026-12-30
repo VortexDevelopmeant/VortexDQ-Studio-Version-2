@@ -139,6 +139,14 @@ export class ChatTools extends ReactComponent {}
 
 @Component({
   props: {
+    name: { default: 'Subtitles' },
+    wrapperStyles: { default: () => ({ height: '100%' }) },
+  },
+})
+export class Subtitles extends ReactComponent {}
+
+@Component({
+  props: {
     name: { default: 'AiAgents' },
     wrapperStyles: { default: () => ({ height: '100%' }) },
   },

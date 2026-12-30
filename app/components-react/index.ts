@@ -9,6 +9,7 @@ import StreamAlerts from './windows/StreamAlerts';
 import LiveCameras from './windows/LiveCameras';
 import AutoDirector from './windows/AutoDirector';
 import ChatTools from './windows/ChatTools';
+import Subtitles from './windows/Subtitles';
 import AiAgents from './windows/AiAgents';
 import News from './windows/notifications/News';
 import PerformanceMetrics from './shared/PerformanceMetrics';
@@ -71,6 +72,7 @@ export const components = {
   LiveCameras: createRoot(LiveCameras),
   AutoDirector: createRoot(AutoDirector),
   ChatTools: createRoot(ChatTools),
+  Subtitles: createRoot(Subtitles),
   AiAgents: createRoot(AiAgents),
   News,
   PerformanceMetrics,

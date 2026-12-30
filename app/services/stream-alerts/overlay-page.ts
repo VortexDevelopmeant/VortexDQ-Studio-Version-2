@@ -32,6 +32,9 @@ html,body{height:100%;overflow:hidden;background:transparent;color:#fff;font-fam
 .songs iframe{flex:1;width:100%;border:0;min-height:200px}
 .songs #card h1{font-size:20px;padding:4px 14px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .songs #card p{font-size:16px;padding:0 14px 10px}
+#subtitles{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;padding:12px;text-align:center}
+#subtitles p{max-width:100%;padding:.1em .5em .16em;border-radius:.2em;background:rgba(0,0,0,.72);font-size:var(--size);font-weight:600;line-height:1.3;overflow-wrap:anywhere;animation:in .15s ease-out}
+#subtitles p.original{font-size:calc(var(--size)*.7);font-weight:400;color:#d7dbe0}
 @keyframes in{from{opacity:0;transform:translateY(8px)}}
 `;
 
@@ -134,6 +137,25 @@ const SCRIPT = `
     });
   }
 
+  var subtitles = document.getElementById('subtitles');
+  if (subtitles) {
+    on('widget', function (d) {
+      clearTimeout(timer);
+      subtitles.replaceChildren();
+      // What was said before this page was opened is over
+      var left = d.until - Date.now();
+      if (!d.text || left <= 0) return;
+      document.documentElement.style.setProperty('--size', d.size + 'px');
+      [['original', d.original], ['', d.text]].forEach(function (line) {
+        if (!line[1]) return;
+        var node = document.createElement('p');
+        node.className = line[0]; node.dir = 'auto'; node.textContent = line[1];
+        subtitles.append(node);
+      });
+      timer = setTimeout(function () { subtitles.replaceChildren(); }, left);
+    });
+  }
+
   function add(tag, text, className) {
     var node = document.createElement(tag);
     node.textContent = text;
@@ -216,13 +238,22 @@ const SCRIPT = `
 })();
 `;
 
-export const OVERLAY_KINDS = ['alerts', 'chat', 'top', 'giveaway', 'countdown', 'songs'] as const;
+export const OVERLAY_KINDS = [
+  'alerts',
+  'chat',
+  'top',
+  'giveaway',
+  'countdown',
+  'songs',
+  'subtitles',
+] as const;
 export type TOverlayKind = typeof OVERLAY_KINDS[number];
 
 const BODIES: Partial<Record<TOverlayKind, string>> = {
   alerts:
     '<div id="alert"><img id="image" alt="" hidden><div id="text"></div><div id="note"></div></div>',
   chat: '<div id="top"></div><div id="chat"></div>',
+  subtitles: '<div id="subtitles"></div>',
 };
 
 export function overlayPage(kind: TOverlayKind) {

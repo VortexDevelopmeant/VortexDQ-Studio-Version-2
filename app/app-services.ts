@@ -123,6 +123,9 @@ export { StreamFixerService } from 'services/stream-fixer';
 export { AiAgentsService } from 'services/ai-agents';
 export { AutoDirectorService } from 'services/auto-director';
 export { ChatToolsService } from 'services/chat-tools';
+export { HighlightsService } from 'services/highlights';
+export { SpeechService } from 'services/speech';
+export { SubtitlesService } from 'services/subtitles';
 export { LiveCamerasService } from 'services/live-cameras';
 export { DualOutputService } from 'services/dual-output';
 export { VisionService } from 'services/vision';
@@ -209,6 +212,9 @@ import { StreamFixerService } from 'services/stream-fixer';
 import { AiAgentsService } from 'services/ai-agents';
 import { AutoDirectorService } from 'services/auto-director';
 import { ChatToolsService } from 'services/chat-tools';
+import { HighlightsService } from 'services/highlights';
+import { SpeechService } from 'services/speech';
+import { SubtitlesService } from 'services/subtitles';
 import { LiveCamerasService } from 'services/live-cameras';
 import { PlatformAuthService } from 'services/platform-auth';
 import { StreamAlertsService } from 'services/stream-alerts';
@@ -319,6 +325,9 @@ export const AppServices = {
   AiAgentsService,
   AutoDirectorService,
   ChatToolsService,
+  HighlightsService,
+  SpeechService,
+  SubtitlesService,
   LiveCamerasService,
   HardwareService,
   NavMenuService,

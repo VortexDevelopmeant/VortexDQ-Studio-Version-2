@@ -169,8 +169,6 @@ export const NavMenuItemData = (): Record<ENavMenuKey, INavMenuItemMetadata> => 
     icon: 'icon-play-round',
     target: 'RecordingHistory',
     trackingTarget: 'recording-history',
-    // Hidden until the user records something or turns on recording-only mode.
-    isVisibleByDefault: false,
   },
   [ENavMenuKey.Ultra]: {
     title: $t('Ultra'),

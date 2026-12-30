@@ -6,6 +6,7 @@
 
 #include "face-filter.hpp"
 #include "look-filter.hpp"
+#include "voice-filter.hpp"
 
 using namespace BackgroundRemoval;
 
@@ -74,6 +75,7 @@ MODULE_EXPORT bool obs_module_load(void)
 
     registerFaceFilter();
     registerLookFilter();
+    registerVoiceFilter();
     blog(LOG_INFO, "[vortexdq-camera-filters] loaded");
     return true;
 }

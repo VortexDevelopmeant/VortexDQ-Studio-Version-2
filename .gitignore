@@ -33,3 +33,7 @@ license_en.txt
 !.yarn/versions
 chromedriver.log
 shared-resources/ai-highlighter/*
+# From scripts/ci/get-speech.ps1
+shared-resources/speech/*
+!shared-resources/speech/translate.js
+!shared-resources/speech/NOTICE.txt

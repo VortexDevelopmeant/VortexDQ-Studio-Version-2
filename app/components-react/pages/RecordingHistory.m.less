@@ -7,6 +7,25 @@
   width: 100%;
 }
 
+.tabs {
+  width: 100%;
+  height: 100%;
+
+  :global(.ant-tabs-nav) {
+    margin-bottom: 0;
+    padding: 0 24px;
+  }
+
+  :global(.ant-tabs-content) {
+    height: 100%;
+  }
+
+  :global(.ant-tabs-tabpane-active) {
+    display: flex;
+    height: 100%;
+  }
+}
+
 .recordings-container {
   height: 100%;
 }

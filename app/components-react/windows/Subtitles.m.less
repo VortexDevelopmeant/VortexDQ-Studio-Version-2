@@ -1,0 +1,41 @@
+@import '../../styles/index';
+
+.steps {
+  margin: 0 0 16px;
+  padding-left: 20px;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+
+  > span {
+    flex: 1 1 0;
+  }
+
+  :global(.ant-select) {
+    flex: none;
+    width: 340px;
+  }
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.preview {
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--section);
+  color: var(--title);
+  font-size: 18px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}

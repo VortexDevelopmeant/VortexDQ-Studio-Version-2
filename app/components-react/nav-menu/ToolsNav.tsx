@@ -39,6 +39,7 @@ export function useToolsNav() {
     SourcesService,
     StreamAlertsService,
     ChatToolsService,
+    SubtitlesService,
     LiveCamerasService,
     AutoDirectorService,
     AiAgentsService,
@@ -171,6 +172,15 @@ export function useToolsNav() {
         className={cx(styles.compact, styles.iconOnly)}
         wrapperClassName={styles.toolsNav}
         data-testid="nav-chat-tools"
+      />
+
+      <MenuItem
+        title={$t('Subtitles')}
+        icon={<i className="fas fa-closed-captioning" />}
+        onClick={() => SubtitlesService.actions.showWindow()}
+        className={cx(styles.compact, styles.iconOnly)}
+        wrapperClassName={styles.toolsNav}
+        data-testid="nav-subtitles"
       />
 
       <MenuItem

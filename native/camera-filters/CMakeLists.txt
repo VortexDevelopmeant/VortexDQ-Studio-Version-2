@@ -22,6 +22,7 @@ add_library(vortexdq-camera-filters MODULE
   src/face-filter.cpp
   src/face-detector.cpp
   src/look-filter.cpp
+  src/voice-filter.cpp
   "${BGR}/BackgroundRemoval/BackgroundImage/BackgroundImage.cpp"
   "${BGR}/BackgroundRemoval/FilterContext.cpp"
   "${MPLS}/MPLSCompositor.cpp"
