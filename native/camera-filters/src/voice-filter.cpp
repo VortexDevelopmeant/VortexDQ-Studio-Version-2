@@ -28,6 +28,16 @@ float pitchOf(VoiceKind kind)
         return -8;
     case VoiceKind::Alien:
         return 3;
+    case VoiceKind::Chipmunk:
+        return 10;
+    case VoiceKind::Giant:
+        return -9;
+    case VoiceKind::Demon:
+        return -10;
+    case VoiceKind::Twins:
+        return 3;
+    case VoiceKind::Helmet:
+        return -4;
     default:
         return 0;
     }
@@ -73,6 +83,19 @@ obs_properties_t *properties(void *)
         {"Radio", VoiceKind::Radio},
         {"Alien", VoiceKind::Alien},
         {"Cave", VoiceKind::Cave},
+        {"Chipmunk", VoiceKind::Chipmunk},
+        {"Giant", VoiceKind::Giant},
+        {"Demon", VoiceKind::Demon},
+        {"Space helmet", VoiceKind::Helmet},
+        {"Singing robot", VoiceKind::SingingRobot},
+        {"Whisper", VoiceKind::Whisper},
+        {"Nervous", VoiceKind::Nervous},
+        {"Twins", VoiceKind::Twins},
+        {"Telephone", VoiceKind::Telephone},
+        {"Megaphone", VoiceKind::Megaphone},
+        {"Stadium", VoiceKind::Stadium},
+        {"Underwater", VoiceKind::Underwater},
+        {"Broken connection", VoiceKind::Glitch},
     };
     for (const auto &[name, kind] : voices) obs_property_list_add_int(list, name, int(kind));
     obs_properties_add_float_slider(p, "pitch", "Higher or lower", -12, 12, 0.5);

@@ -63,16 +63,21 @@ void follow(Face &f, const Face &to, float size)
     }
 }
 
+/** The numbers are in the drawing code: 20 to 29 reshape the face, the others put something on it */
+const char *shapesOf(int kind)
+{
+    if (kind >= 50) return kFaceShapes50;
+    if (kind >= 40) return kFaceShapes40;
+    if (kind >= 30) return kFaceShapes30;
+    return kind >= 20 ? kFaceNoShapes : kFaceShapes;
+}
+
 class FaceFilter
 {
 public:
     explicit FaceFilter(obs_source_t *source) : source_(source)
     {
         obs_enter_graphics();
-        char *error = nullptr;
-        effect_ = gs_effect_create(kFaceEffect, "vortexdq-face-filters", &error);
-        if (!effect_) blog(LOG_ERROR, "[vortexdq-camera-filters] face effect: %s", error ? error : "unknown error");
-        bfree(error);
         small_ = gs_texrender_create(GS_BGRA, GS_ZS_NONE);
         obs_leave_graphics();
 
@@ -101,13 +106,29 @@ public:
 
     void update(obs_data_t *settings)
     {
-        kind_ = int(obs_data_get_int(settings, "effect"));
+        const int kind = int(obs_data_get_int(settings, "effect"));
+        const char *shapes = shapesOf(kind);
+        // Drawing waits, so it never has a filter without its shapes
+        obs_enter_graphics();
+        kind_ = kind;
         amount_ = float(obs_data_get_int(settings, "strength")) / 100;
+        if (shapes != shapes_) {
+            shapes_ = shapes;
+            gs_effect_destroy(effect_);
+            const std::string code = std::string(kFaceStart) + shapes + kFaceEnd;
+            char *error = nullptr;
+            effect_ = gs_effect_create(code.c_str(), nullptr, &error);
+            if (!effect_) blog(LOG_ERROR, "[vortexdq-camera-filters] face effect: %s", error ? error : "unknown error");
+            bfree(error);
+        }
+        obs_leave_graphics();
     }
 
     void tick(float seconds)
     {
         ticked_ = true;
+        // Starts again after ten minutes: big numbers would make the movement rough
+        time_ = std::fmod(time_ + seconds, 600.0f);
         std::optional<std::vector<Face>> found;
         {
             std::lock_guard lock(mutex_);
@@ -292,6 +313,7 @@ private:
         gs_effect_set_vec2(gs_effect_get_param_by_name(effect_, "size"), &size);
         gs_effect_set_int(gs_effect_get_param_by_name(effect_, "kind"), kind_);
         gs_effect_set_float(gs_effect_get_param_by_name(effect_, "amount"), amount_);
+        gs_effect_set_float(gs_effect_get_param_by_name(effect_, "time"), time_);
 
         for (size_t i = 0; i < kMaxFaces; i++) {
             const Face &f = tracked_[i].face;
@@ -322,6 +344,8 @@ private:
     Point stagedScale_;
     bool ticked_ = false;
     int kind_ = 1;
+    const char *shapes_ = nullptr;
+    float time_ = 0;
     float amount_ = 0.6f;
     std::array<Tracked, kMaxFaces> tracked_{};
 
@@ -341,12 +365,15 @@ obs_properties_t *properties(void *)
 {
     obs_properties_t *p = obs_properties_create();
     obs_property_t *list = obs_properties_add_list(p, "effect", "Filter", OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
-    // The numbers are saved with the scene and used in the effect: 20 and up reshape the face
+    // The numbers are saved with the scene and used in the effect: 20 to 29 reshape the face
     const std::pair<const char *, int> effects[] = {
         {"Sunglasses", 1}, {"Dog", 2},        {"Cat", 3},   {"Bunny", 4},     {"Crown", 5},  {"Moustache", 6},
         {"Heart eyes", 7}, {"Clown", 8},      {"Santa hat", 9}, {"Devil horns", 10}, {"Halo", 11}, {"Party hat", 12},
-        {"Round glasses", 13}, {"Pirate", 14}, {"Big eyes", 20}, {"Big mouth", 21}, {"Alien", 22}, {"Funhouse", 23},
-        {"Tiny face", 24}, {"Swirl", 25},
+        {"Round glasses", 13}, {"Pirate", 14}, {"Cowboy", 30}, {"Wizard", 31}, {"Flower crown", 32},
+        {"Viking", 33}, {"3D glasses", 34}, {"Pixel glasses", 35}, {"Ninja", 36}, {"Superhero", 37}, {"Vampire", 40},
+        {"Panda", 41}, {"Fox", 42}, {"Pig", 43}, {"Unicorn", 44}, {"Tears", 45}, {"Blush", 46}, {"Headphones", 47},
+        {"Skull", 50}, {"Beard", 51}, {"Gentleman", 52}, {"Laser eyes", 53}, {"Fire eyes", 54}, {"Big eyes", 20}, {"Big mouth", 21}, {"Alien", 22}, {"Funhouse", 23},
+        {"Tiny face", 24}, {"Swirl", 25}, {"Big nose", 26}, {"Long chin", 27}, {"Wide face", 28}, {"Thin face", 29},
     };
     for (const auto &[name, value] : effects) obs_property_list_add_int(list, name, value);
     obs_properties_add_int_slider(p, "strength", "Strength (filters that reshape the face)", 0, 100, 1);

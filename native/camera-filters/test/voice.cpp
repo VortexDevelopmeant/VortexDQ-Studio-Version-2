@@ -57,7 +57,12 @@ int main()
     struct Case { const char *name; VoiceKind kind; float semitones; };
     for (const Case &t : {Case{"clear", VoiceKind::Clear, 0}, {"deep", VoiceKind::Deep, -4}, {"high", VoiceKind::High, 6},
                           {"octave up", VoiceKind::High, 12}, {"octave down", VoiceKind::Deep, -12}, {"monster", VoiceKind::Monster, -8},
-                          {"robot", VoiceKind::Robot, 0}, {"radio", VoiceKind::Radio, 0}, {"alien", VoiceKind::Alien, 3}, {"cave", VoiceKind::Cave, 0}}) {
+                          {"robot", VoiceKind::Robot, 0}, {"radio", VoiceKind::Radio, 0}, {"alien", VoiceKind::Alien, 3}, {"cave", VoiceKind::Cave, 0},
+                          {"chipmunk", VoiceKind::Chipmunk, 10}, {"giant", VoiceKind::Giant, -9}, {"telephone", VoiceKind::Telephone, 0},
+                          {"megaphone", VoiceKind::Megaphone, 0}, {"underwater", VoiceKind::Underwater, 0}, {"whisper", VoiceKind::Whisper, 0},
+                          {"stadium", VoiceKind::Stadium, 0}, {"demon", VoiceKind::Demon, -10}, {"twins", VoiceKind::Twins, 3},
+                          {"nervous", VoiceKind::Nervous, 0}, {"helmet", VoiceKind::Helmet, -4}, {"singing", VoiceKind::SingingRobot, 0},
+                          {"glitch", VoiceKind::Glitch, 0}}) {
         std::vector<float> left = original, right = original;
         Voice voice(t.kind, t.semitones, 1, kRate, 2);
         const auto begin = std::chrono::steady_clock::now();
@@ -72,16 +77,20 @@ int main()
         for (float x : left) finite = finite && std::isfinite(x) && std::fabs(x) <= 0.99f;
         check(finite, "stays within limits");
         check(left == right, "both channels are the same");
-        check(db > -9 && db < 12, "about as loud");
-        if (t.kind == VoiceKind::Clear || t.kind == VoiceKind::Deep || t.kind == VoiceKind::High)
+        // A whisper has none of the low tones that a vowel is made of
+        check(db > (t.kind == VoiceKind::Whisper ? -12 : -9) && db < 12, "about as loud");
+        if (t.kind == VoiceKind::Clear || t.kind == VoiceKind::Deep || t.kind == VoiceKind::High ||
+            t.kind == VoiceKind::Chipmunk || t.kind == VoiceKind::Giant)
             check(std::fabs(hz / (140 * std::pow(2.0f, t.semitones / 12)) - 1) < 0.02f, "has the right pitch");
     }
     // Silence stays silent
-    std::vector<float> quiet(48000);
-    Voice voice(VoiceKind::Robot, 0, 1, kRate, 1);
-    float *rows[] = {quiet.data()};
-    voice.run(rows, quiet.size());
-    for (float x : quiet) if (x != 0) { check(false, "silence"); break; }
+    for (int kind = int(VoiceKind::Clear); kind <= int(VoiceKind::Glitch); kind++) {
+        std::vector<float> quiet(48000);
+        Voice voice(VoiceKind(kind), 0, 1, kRate, 1);
+        float *rows[] = {quiet.data()};
+        voice.run(rows, quiet.size());
+        check(std::all_of(quiet.begin(), quiet.end(), [](float x) { return x == 0; }), "silence");
+    }
     puts(failed ? "FAILED" : "all voices passed");
     return failed != 0;
 }

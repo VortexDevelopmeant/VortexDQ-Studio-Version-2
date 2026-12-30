@@ -39,6 +39,7 @@ const base = {
     'app/util/vc-runtime-check.js',
     'app/util/app-updater.js',
     'app/util/crash-report.js',
+    'app/util/stream-proof.js',
     'media/images/game-capture',
     'updater/build/bootstrap.js',
     'updater/build/bundle-updater.js',

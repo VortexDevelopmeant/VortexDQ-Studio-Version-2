@@ -122,6 +122,7 @@ export { FriendsService } from 'services/friends';
 export { StreamFixerService } from 'services/stream-fixer';
 export { AiAgentsService } from 'services/ai-agents';
 export { AutoDirectorService } from 'services/auto-director';
+export { StreamProofService } from 'services/stream-proof';
 export { ChatToolsService } from 'services/chat-tools';
 export { HighlightsService } from 'services/highlights';
 export { SpeechService } from 'services/speech';
@@ -213,6 +214,7 @@ import { FriendsService } from 'services/friends';
 import { StreamFixerService } from 'services/stream-fixer';
 import { AiAgentsService } from 'services/ai-agents';
 import { AutoDirectorService } from 'services/auto-director';
+import { StreamProofService } from 'services/stream-proof';
 import { ChatToolsService } from 'services/chat-tools';
 import { HighlightsService } from 'services/highlights';
 import { SpeechService } from 'services/speech';
@@ -328,6 +330,7 @@ export const AppServices = {
   StreamFixerService,
   AiAgentsService,
   AutoDirectorService,
+  StreamProofService,
   ChatToolsService,
   HighlightsService,
   SpeechService,

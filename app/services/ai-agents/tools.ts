@@ -15,6 +15,7 @@ import { VideoSettingsService } from 'services/settings-v2/video';
 import { SourceFiltersService, TSourceFilterType } from 'services/source-filters';
 import { Source, SourcesService, TSourceType } from 'services/sources';
 import { StreamAlertsService } from 'services/stream-alerts';
+import { StreamProofService } from 'services/stream-proof';
 import { StreamingService } from 'services/streaming';
 import { SubtitlesService } from 'services/subtitles';
 import { VideoEditorService } from 'services/video-editor';
@@ -52,6 +53,7 @@ export class AgentTools {
   @Inject() private liveCamerasService: LiveCamerasService;
   @Inject() private autoDirectorService: AutoDirectorService;
   @Inject() private streamAlertsService: StreamAlertsService;
+  @Inject() private streamProofService: StreamProofService;
   @Inject() private subtitlesService: SubtitlesService;
   @Inject() private videoEditorService: VideoEditorService;
   @Inject() private videoSettingsService: VideoSettingsService;
@@ -422,6 +424,14 @@ export class AgentTools {
         });
         if (on !== undefined) this.autoDirectorService.setEnabled(on);
       },
+    },
+    {
+      name: 'set_stream_proof',
+      description:
+        "Hides Studio's own windows from screen shares, recordings and other programs, or shows them again. The user keeps seeing them.",
+      args: { on: { type: 'boolean' } },
+      required: ['on'],
+      run: ({ on }) => this.streamProofService.setEnabled(on === true),
     },
     {
       name: 'set_subtitles',

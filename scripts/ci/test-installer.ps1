@@ -69,6 +69,105 @@ function Use-Tool([string] $name, [hashtable] $arguments = @{}, [int] $seconds =
   $result.content[0]
 }
 
+Add-Type @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class Screens {
+  delegate bool EnumProc(IntPtr window, IntPtr extra);
+  struct Rect { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback, IntPtr extra);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+  [DllImport("user32.dll")] static extern bool GetWindowDisplayAffinity(IntPtr window, out uint affinity);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder name, int size);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder name, int size);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int w, int h, uint flags);
+
+  // Every window of a program: visible, affinity (17 is left out of every copy of the screen), class, title
+  public static string[] Windows(int program) {
+    var found = new List<string>();
+    EnumWindows((window, extra) => {
+      uint process, affinity;
+      GetWindowThreadProcessId(window, out process);
+      if (process != program) return true;
+      GetWindowDisplayAffinity(window, out affinity);
+      var name = new StringBuilder(200);
+      var title = new StringBuilder(200);
+      GetClassName(window, name, 200);
+      GetWindowText(window, title, 200);
+      Rect r;
+      GetWindowRect(window, out r);
+      found.Add((IsWindowVisible(window) ? "visible" : "hidden") + "|" + affinity + "|" + name + "|" + title + "|" + r.Left + "," + r.Top + "," + (r.Right - r.Left) + "x" + (r.Bottom - r.Top));
+      return true;
+    }, IntPtr.Zero);
+    return found.ToArray();
+  }
+
+  public static void ToBack(IntPtr window) { SetWindowPos(window, new IntPtr(1), 0, 0, 0, 0, 0x13); }
+
+  // How much of a picture is the pink of the window behind Studio, in percent. Four bytes per pixel.
+  public static double Pink(byte[] picture) {
+    int pink = 0;
+    for (int i = 0; i + 3 < picture.Length; i += 4)
+      if (picture[i] > 240 && picture[i + 1] < 15 && picture[i + 2] > 240) pink++;
+    return Math.Round(400.0 * pink / picture.Length, 1);
+  }
+}
+'@
+
+# Copies the screen with Stream Proof on and off, with a pink window behind Studio
+function Test-StreamProof {
+  Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+  $behind = New-Object System.Windows.Forms.Form
+  $behind.FormBorderStyle = 'None'
+  $behind.BackColor = [System.Drawing.Color]::Magenta
+  $behind.ShowInTaskbar = $false
+  $behind.StartPosition = 'Manual'
+  $behind.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $behind.Show()
+
+  function Measure-Pink([string] $name) {
+    [Screens]::ToBack($behind.Handle)
+    foreach ($i in 1..20) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }
+    Save-Screenshot $name
+    $picture = New-Object System.Drawing.Bitmap (Join-Path $OutputDirectory "$name.png")
+    $all = New-Object System.Drawing.Rectangle 0, 0, $picture.Width, $picture.Height
+    $bits = $picture.LockBits($all, 'ReadOnly', 'Format32bppArgb')
+    $bytes = New-Object byte[] ($bits.Stride * $bits.Height)
+    [System.Runtime.InteropServices.Marshal]::Copy($bits.Scan0, $bytes, 0, $bytes.Length)
+    $picture.UnlockBits($bits)
+    $picture.Dispose()
+    [Screens]::Pink($bytes)
+  }
+  function Get-StudioWindows { [Screens]::Windows($app.Id) | Where-Object { $_ -match '\|Chrome_WidgetWin_1\|' } }
+
+  try {
+    # The setting was saved before Studio started, so its windows are hidden from the start
+    $atStart = Measure-Pink 'stream-proof-start'
+    $hidden = Get-StudioWindows
+    Use-Tool 'set_stream_proof' @{ on = $false } | Out-Null
+    $off = Measure-Pink 'stream-proof-off'
+    $shown = Get-StudioWindows
+    Use-Tool 'set_stream_proof' @{ on = $true } | Out-Null
+    $on = Measure-Pink 'stream-proof-on'
+    Use-Tool 'set_stream_proof' @{ on = $false } | Out-Null
+  } finally {
+    $behind.Close()
+  }
+  Write-Host "Stream Proof, windows at the start:`n$($hidden -join "`n")`nWindows when off:`n$($shown -join "`n")"
+  Write-Host "Stream Proof: the screen behind Studio is $atStart% visible at the start, $off% when off, $on% when on"
+  $open = @($hidden | Where-Object { $_ -match '^visible\|' -and $_ -notmatch '\|17\|' })
+  if ($open) { throw "Stream Proof: this window is not hidden: $($open[0])" }
+  if (-not @($hidden | Where-Object { $_ -match '^visible\|17\|' })) { throw 'Stream Proof: Studio has no hidden window' }
+  if (@($shown | Where-Object { $_ -match '\|17\|' })) { throw 'Stream Proof: a window is still hidden after turning it off' }
+  if ($off -gt 60) { throw "Stream Proof: Studio does not cover the screen when off ($off%)" }
+  if ($atStart -lt $off + 35 -or [Math]::Abs($on - $atStart) -gt 3) { throw "Stream Proof: Studio is still in the picture ($atStart%, $on%)" }
+}
+
 # Works in the app the way an AI agent does, and puts our filters on a painting.
 function Test-Agent {
   $server = Invoke-Agent 'initialize' @{ protocolVersion = '2025-06-18' }
@@ -78,14 +177,23 @@ function Test-Agent {
   Use-Tool 'switch_scene' @{ scene = 'Agent test' } | Out-Null
 
   $picture = (Resolve-Path 'native/camera-filters/test/painting.jpg').Path
+  $names = @{}
   foreach ($filter in 'vortexdq_face_filter', 'vortexdq_background_removal', 'vortexdq_camera_effects') {
     Use-Tool 'add_source' @{ type = 'image_source'; name = $filter; settings = @{ file = $picture } } | Out-Null
     $added = Use-Tool 'add_filter' @{ source = $filter; type = $filter }
     Write-Host "$filter added: $($added.text)"
+    $names[$filter] = ($added.text | ConvertFrom-Json).name
     $x = @{ vortexdq_face_filter = 50; vortexdq_background_removal = 700; vortexdq_camera_effects = 1300 }[$filter]
     $placed = Use-Tool 'arrange_source' @{ source = $filter; x = $x; y = 50; height = 600 }
     Write-Host $placed.text
     Start-Sleep -Seconds 8
+  }
+  # One of each set of drawings, because each set is compiled by itself
+  foreach ($effect in 27, 33, 46, 53) {
+    Use-Tool 'update_filter' @{ source = 'vortexdq_face_filter'; filter = $names['vortexdq_face_filter']; settings = @{ effect = $effect } } | Out-Null
+    Start-Sleep -Seconds 2
+    $screenshot = Use-Tool 'take_screenshot'
+    [IO.File]::WriteAllBytes("$OutputDirectory\face-$effect.jpg", [Convert]::FromBase64String($screenshot.data))
   }
   $screenshot = Use-Tool 'take_screenshot'
   [IO.File]::WriteAllBytes("$OutputDirectory\filters.jpg", [Convert]::FromBase64String($screenshot.data))
@@ -152,8 +260,11 @@ function Test-Videos {
   }
 
   Use-Tool 'add_source' @{ type = 'ffmpeg_source'; name = 'Voice'; settings = @{ local_file = "$work\speech.wav"; looping = $true } } | Out-Null
-  Use-Tool 'add_filter' @{ source = 'Voice'; type = 'vortexdq_voice' } | Out-Null
-  Start-Sleep -Seconds 5
+  $voiceFilter = ((Use-Tool 'add_filter' @{ source = 'Voice'; type = 'vortexdq_voice' }).text | ConvertFrom-Json).name
+  foreach ($kind in 0..21) {
+    Use-Tool 'update_filter' @{ source = 'Voice'; filter = $voiceFilter; settings = @{ effect = $kind } } | Out-Null
+    Start-Sleep -Milliseconds 300
+  }
   Use-Tool 'remove_source' @{ source = 'Voice' } | Out-Null
 
   # There is no microphone here, so this ends with a clear problem instead of subtitles
@@ -197,6 +308,8 @@ try {
   $started = Get-Date
   $env:ELECTRON_ENABLE_LOGGING = '1'
   $env:VORTEXDQ_STUDIO_AGENT_KEY = 'ci-test' # lets this script work in the app like an AI agent
+  New-Item -ItemType Directory -Force -Path $data | Out-Null
+  [IO.File]::WriteAllText("$data\stream-proof.json", '{"on":true}')
   $app = Start-Process -FilePath $newApp -ArgumentList '--skip-update' -PassThru `
     -RedirectStandardOutput "$OutputDirectory\stdout.txt" -RedirectStandardError "$OutputDirectory\stderr.txt"
   $null = $app.Handle
@@ -217,6 +330,7 @@ try {
   if (-not (Test-Path "$env:ProgramFiles\VortexDQ Studio\shared-resources\game_capture_list.json")) {
     throw 'The game capture list is missing'
   }
+  Test-StreamProof
   Test-Agent
   Test-Videos
 
