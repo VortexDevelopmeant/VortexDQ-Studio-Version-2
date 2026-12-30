@@ -1,5 +1,10 @@
 import test from 'ava';
-import { readMemes, readPages, isAllowed } from '../../app/services/media-library/online';
+import {
+  isAllowed,
+  readMemes,
+  readPages,
+  searchFree,
+} from '../../app/services/media-library/online';
 import { checkPack } from '../../app/services/media-library/pack';
 import { animate, STILL, tidyAnimation } from '../../app/services/video-editor/animation';
 import {
@@ -483,4 +488,27 @@ test('a package can not write outside of its directory', t => {
     { size: 0 },
   ].forEach(bad => t.throws(() => checkPack({ version: 1, files: [{ ...file, ...bad }] })));
   t.throws(() => checkPack(null));
+});
+
+test('searches again when the place is too busy', async t => {
+  const answers: object[] = [
+    { error: { info: 'too busy' } },
+    { query: { pages: {} } },
+    {},
+    { error: { info: 'too busy' } },
+    { error: { info: 'too busy' } },
+    { error: { info: 'too busy' } },
+  ];
+  const place = global as any;
+  const [before, timer] = [place.fetch, place.setTimeout];
+  place.fetch = async () => ({ ok: true, json: async () => answers.shift() });
+  place.setTimeout = (run: () => void) => timer(run, 0);
+  try {
+    t.deepEqual(await searchFree('cat', 'gif'), []);
+    t.deepEqual(await searchFree('cat', 'gif'), []);
+    await t.throwsAsync(searchFree('cat', 'gif'), { message: 'too busy' });
+    t.is(answers.length, 0);
+  } finally {
+    Object.assign(place, { fetch: before, setTimeout: timer });
+  }
 });

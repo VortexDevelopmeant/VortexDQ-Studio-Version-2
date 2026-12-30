@@ -319,7 +319,7 @@ function Internet(p: { playing: string; onPlace: (item: ILibraryItem) => void })
     } catch (e: unknown) {
       if (mine !== last.current) return;
       setFound([]);
-      message.error($t('The search did not work. Check your connection.'));
+      message.error($t('The search does not work now. Try again in a moment.'));
     }
   }
 

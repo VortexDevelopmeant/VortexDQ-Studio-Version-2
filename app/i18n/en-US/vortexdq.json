@@ -595,7 +595,6 @@
   "There is a new version of the package.": "There is a new version of the package.",
   "Get memes, moving emojis, sounds and effects that you can use in every video.": "Get memes, moving emojis, sounds and effects that you can use in every video.",
   "Download %{count} files (%{size} MB)": "Download %{count} files (%{size} MB)",
-  "The search did not work. Check your connection.": "The search did not work. Check your connection.",
   "Pictures": "Pictures",
   "The most used meme pictures now, from Imgflip. Some are from films or photos of others, so you decide where you use them.": "The most used meme pictures now, from Imgflip. Some are from films or photos of others, so you decide where you use them.",
   "From Wikimedia Commons, free to use. Studio remembers who made it, and puts them in your end titles.": "From Wikimedia Commons, free to use. Studio remembers who made it, and puts them in your end titles.",
@@ -637,5 +636,6 @@
   "The download failed (%{status}).": "The download failed (%{status}).",
   "This file is too big.": "This file is too big.",
   "The package could not be downloaded. Check your connection.": "The package could not be downloaded. Check your connection.",
-  "This keeps voices. Music and sounds of the game get lost.": "This keeps voices. Music and sounds of the game get lost."
+  "This keeps voices. Music and sounds of the game get lost.": "This keeps voices. Music and sounds of the game get lost.",
+  "The search does not work now. Try again in a moment.": "The search does not work now. Try again in a moment."
 }

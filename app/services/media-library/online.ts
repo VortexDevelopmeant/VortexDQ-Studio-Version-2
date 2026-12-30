@@ -73,8 +73,8 @@ export const readMemes = (found: { name: string; url: string }[]): IOnlineItem[]
     }));
 
 const WANTED: Record<TOnlineKind, string> = {
-  picture: 'filetype:bitmap -filemime:gif',
-  gif: 'filemime:gif',
+  picture: 'filetype:bitmap -filemime:image/gif',
+  gif: 'filemime:image/gif',
   sound: 'filetype:audio',
   video: 'filetype:video',
 };
@@ -89,6 +89,12 @@ interface IPage {
     duration?: number;
     extmetadata?: Record<string, { value: string }>;
   }[];
+}
+
+interface IAnswer {
+  /** Missing when nothing was found */
+  query?: { pages: Record<string, IPage> };
+  error?: { info: string };
 }
 
 /** Searches Wikimedia Commons, where everything has a free license */
@@ -106,10 +112,14 @@ export async function searchFree(words: string, kind: TOnlineKind): Promise<IOnl
     iiurlwidth: '240',
     iiextmetadatafilter: 'LicenseShortName|Artist',
   });
-  const { query: found } = await getJson<{ query?: { pages: Record<string, IPage> } }>(
-    `https://commons.wikimedia.org/w/api.php?${query}`,
-  );
-  return readPages(Object.values(found?.pages ?? {}), kind);
+  const url = `https://commons.wikimedia.org/w/api.php?${query}`;
+  // The search is too busy now and then, and answers with an error for a moment
+  for (let tries = 1; ; tries++) {
+    const { query: found, error } = await getJson<IAnswer>(url);
+    if (!error) return readPages(Object.values(found?.pages ?? {}), kind);
+    if (tries === 3) throw new Error(error.info);
+    await new Promise(resolve => setTimeout(resolve, tries * 1500));
+  }
 }
 
 const plain = (html = '') =>
