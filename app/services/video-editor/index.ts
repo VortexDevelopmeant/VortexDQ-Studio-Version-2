@@ -14,30 +14,47 @@ import { ENavMenuKey } from 'services/nav-menu';
 import { RealmObject } from 'services/realm';
 import { SpeechService, TSpeechQuality } from 'services/speech';
 import { RATE } from 'services/speech/audio';
+import { bake, visiblePart } from './bake';
 import { quietCuts, sentences, spread, toWords } from './captions';
+import { isWipe, makeEffect, TEffectKind, WIPE_HEIGHT, WIPE_WIDTH, wipeMask } from './effects';
 import { freeName, lowPriority, readMedia, readSound, run } from './files';
-import { bestMoments, loudness } from './moments';
+import { readWipe } from './gl';
+import { bestMoments, IMoment, loudness } from './moments';
+import { needsBaking } from './picture';
 import {
   captions,
   changeClip,
+  clipSeconds,
+  completeProject,
   emptyProject,
   IArea,
   IClip,
+  ILayer,
   IMedia,
+  IPlaced,
   IProject,
   IWord,
   makeClip,
   makeText,
   outputSize,
+  place,
+  placeLayer,
   projectSeconds,
   TFit,
 } from './project';
-import { encoders, IDrawnCaptions, IDrawnText, render } from './render';
+import { encoders, IDrawnCaptions, IDrawnText, IOutput, IPrepared, render } from './render';
 import { drawCaption, drawText, IBox } from './text';
+import { cutOut, envelope, findOffset, SILENCE_PER_SECOND, silences } from './tools';
 
 const MAX_CLIPS = 150;
 const THUMBNAILS = 20;
-const AGENT_CHANGES = ['start', 'end', 'speed', 'look', 'fit', 'motion', 'transition'] as const;
+const AGENT_CHANGES = [
+  ...(['start', 'end', 'speed', 'look', 'fit', 'motion', 'transition'] as const),
+  ...(['stabilize', 'cleanSound'] as const),
+];
+const SYNC_RATE = 8000;
+/** Below this, two sounds are not of the same moment */
+const SYNC_MATCH = 1.4;
 /** The recognition listens to 30 seconds at once */
 const SPEECH_PART = 28;
 /** More decoders than this do not fit in the memory of the graphics card */
@@ -75,7 +92,8 @@ export interface IProjectInfo {
 }
 
 export interface IAgentEdit {
-  clips: ({ file: string } & Partial<IClip>)[];
+  clips: ({ file: string; effectNames?: TEffectKind[] } & Partial<IClip>)[];
+  removeSilence?: boolean;
   output: string;
   shape?: IProject['shape'];
   quality?: number;
@@ -84,7 +102,7 @@ export interface IAgentEdit {
   captions?: string;
 }
 
-export type TEditorTask = '' | 'export' | 'captions' | 'vertical' | 'preview';
+export type TEditorTask = '' | 'export' | 'captions' | 'vertical' | 'preview' | 'search';
 
 class VideoEditorState extends RealmObject {
   /** What it is busy with */
@@ -180,10 +198,13 @@ export class VideoEditorService extends Service {
   }
 
   async loadProject(id: string) {
-    const project = (await fs.readJson(this.projectFile(id))) as IProject;
-    const files = [...project.clips, ...project.sounds].map(({ media }) => media.path);
+    const saved = (await fs.readJson(this.projectFile(id))) as IProject;
+    const project = completeProject({ ...saved, id });
+    const files = [...project.clips, ...project.layers, ...project.sounds].map(
+      ({ media }) => media.path,
+    );
     const missing = [...new Set(files)].filter(file => !fs.existsSync(file));
-    return { missing, project: { ...emptyProject(id, project.name), ...project } };
+    return { missing, project };
   }
 
   async deleteProject(id: string) {
@@ -322,16 +343,23 @@ export class VideoEditorService extends Service {
       if (!/\.mp4$/i.test(args.output)) throw new Error('The output has to be an .mp4 file');
       if (await fs.pathExists(args.output)) throw new Error('The output exists already');
       const clips: IClip[] = [];
-      for (const { file, ...wanted } of args.clips) {
+      for (const { file, effectNames = [], ...wanted } of args.clips) {
         const media = await readMedia(file);
         if (media.kind === 'audio') throw new Error(`${file} has no picture`);
-        clips.push({ ...makeClip(uuid(), media), ...pick(wanted, AGENT_CHANGES) });
+        const effects = effectNames.map(name => makeEffect(uuid(), name));
+        clips.push({ ...makeClip(uuid(), media), ...pick(wanted, AGENT_CHANGES), effects });
       }
       const name = path.parse(args.output).name;
       let project: IProject = { ...emptyProject(uuid(), name), clips };
       if (args.shape) project = { ...project, shape: args.shape };
       // Keeps the numbers inside what is possible
       clips.forEach(({ id }) => (project = changeClip(project, id, {})));
+      if (args.removeSilence) {
+        for (const clip of [...project.clips]) {
+          if (!clip.media.audioTracks) continue;
+          project = cutOut(project, clip.id, await this.listSilences(clip), uuid);
+        }
+      }
       if (args.title) {
         const text = { ...makeText(uuid(), args.title), end: Math.min(4, projectSeconds(project)) };
         project = { ...project, texts: [text] };
@@ -356,6 +384,52 @@ export class VideoEditorService extends Service {
       await this.saveProject(project);
       const said = project.clips.flatMap(clip => clip.captions.map(({ text }) => text)).join(' ');
       return { file, captions: said };
+    });
+  }
+
+  /* ---------- looking through files ---------- */
+
+  /** Seconds in the file where another picture starts */
+  findScenes(clip: IClip): Promise<number[]> {
+    return this.work('search', async () => {
+      const { media, start, end } = clip;
+      const child = run([
+        ...(media.codec === 'hevc' ? ['-c:v', 'hevc_cuvid'] : []),
+        ...['-ss', String(start), '-t', String(end - start), '-i', media.path, '-an'],
+        ...['-vf', "scale=320:-2,select='gt(scene,0.3)',metadata=mode=print:file=-"],
+        ...['-f', 'null', '-'],
+      ]);
+      this.child = child;
+      const found = (await child).stdout.match(/pts_time:[\d.]+/g) ?? [];
+      const times = found.map(text => start + Number(text.slice(9)));
+      // A flash is not a scene
+      return times.filter((time, i) => !i || time - times[i - 1] >= 0.5);
+    });
+  }
+
+  findSilences(clip: IClip): Promise<IMoment[]> {
+    return this.work('search', () => this.listSilences(clip));
+  }
+
+  private async listSilences(clip: IClip) {
+    // With separate tracks the microphone is usually the last one, alone
+    const track = clip.volumes.reduce((last, volume, i) => (volume > 0 ? i : last), -1);
+    if (track < 0) throw new Error($t('This video has no sound.'));
+    const samples = await readSound(clip.media, SYNC_RATE, track, [clip.start, clip.end]);
+    return silences(loudness(samples, SYNC_RATE, SILENCE_PER_SECOND), clip.start);
+  }
+
+  /** @returns how many seconds later the second file starts, found by what is heard in both */
+  findSync(main: IMedia, other: IMedia): Promise<number> {
+    return this.work('search', async () => {
+      const [a, b] = await Promise.all(
+        [main, other].map(async media => envelope(await readSound(media, SYNC_RATE, 0), SYNC_RATE)),
+      );
+      const { seconds, match } = findOffset(a, b);
+      if (match < SYNC_MATCH) {
+        throw new Error($t('These two do not have the same sound, so they can not be matched.'));
+      }
+      return seconds;
     });
   }
 
@@ -466,7 +540,9 @@ export class VideoEditorService extends Service {
     }
     const { width, height } = outputSize(project.shape, settings.quality);
     const { fps, file } = settings;
-    const used = [...project.clips, ...project.sounds].map(({ media }) => path.resolve(media.path));
+    const used = [...project.clips, ...project.layers, ...project.sounds].map(({ media }) =>
+      path.resolve(media.path),
+    );
     if (used.includes(path.resolve(file))) {
       throw new Error($t('Choose another name, this file is used in the project.'));
     }
@@ -479,12 +555,15 @@ export class VideoEditorService extends Service {
       const texts = await this.drawTexts(project, width, height, work);
       const drawn = await this.drawCaptions(project, width, height, work);
       const encoder = await this.getEncoder(width, height, fps);
+      const size = { width, height, fps };
+      const prepared = await this.prepare(project, size, work, part => report(part * 0.5));
+      const start = prepared.baked.size ? 0.5 : 0;
       const attempt = async (hardwareDecoding: boolean, chosen: string[]) => {
         const output = { width, height, fps, hardwareDecoding, encoder: chosen, file: unfinished };
-        const { graph, args } = render(project, output, texts, drawn);
+        const { graph, args } = render(project, output, texts, drawn, prepared);
         const graphFile = path.join(work, 'filters.txt');
         await fs.writeFile(graphFile, graph);
-        await this.encode(args(graphFile), seconds, report);
+        await this.encode(args(graphFile), seconds, part => report(start + part * (1 - start)));
       };
       const hasHevc = project.clips.some(({ media }) => media.codec === 'hevc');
       try {
@@ -503,6 +582,48 @@ export class VideoEditorService extends Service {
       await fs.remove(work).catch(() => {});
       await fs.remove(unfinished).catch(() => {});
     }
+  }
+
+  /** What ffmpeg can not do by itself: effects, movement and wipes */
+  private async prepare(
+    project: IProject,
+    size: { width: number; height: number; fps: number },
+    directory: string,
+    report: (part: number) => void,
+  ): Promise<IPrepared> {
+    const placed = place(project.clips);
+    const masks = new Map<string, string>();
+    for (const { clip, overlap } of placed) {
+      if (!overlap || !isWipe(clip.transition)) continue;
+      const wipe = readWipe(clip.transition);
+      const count = Math.max(1, Math.round(overlap * size.fps));
+      const all = Buffer.alloc(WIPE_WIDTH * WIPE_HEIGHT * (count + 1));
+      for (let i = 0; i <= count; i++) {
+        all.set(wipeMask(wipe, Math.min(1, i / count)), i * wipe.length);
+      }
+      const file = path.join(directory, `wipe${masks.size}.gray`);
+      await fs.writeFile(file, all);
+      masks.set(clip.id, file);
+    }
+
+    const seconds = projectSeconds(project);
+    const layers = project.layers.map(layer => visiblePart(layer, seconds)).filter(Boolean);
+    const all: { item: IPlaced; blend?: ILayer['blend'] }[] = [
+      ...placed.filter(({ clip }) => needsBaking(clip)).map(item => ({ item })),
+      ...layers.map(layer => ({ item: placeLayer(layer), blend: layer.blend })),
+    ];
+    const total = all.reduce((sum, { item }) => sum + clipSeconds(item.clip), 0);
+    const baked = new Map<string, string>();
+    for (const [i, { item, blend }] of all.entries()) {
+      const length = clipSeconds(item.clip);
+      const before = all.slice(0, i).reduce((sum, other) => sum + clipSeconds(other.item.clip), 0);
+      const file = path.join(directory, `baked${baked.size}.mkv`);
+      const output: IOutput = { ...size, file, encoder: [], hardwareDecoding: false };
+      const progress = (part: number) => report((before + part * length) / total);
+      await bake(item, output, blend, () => this.isCancelled, progress);
+      baked.set(item.clip.id, file);
+    }
+    return { baked, masks };
   }
 
   private async encode(args: string[], seconds: number, report: (part: number) => void) {

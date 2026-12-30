@@ -2,9 +2,13 @@
 
 export const LOUDNESS_PER_SECOND = 2;
 
-/** In dB, one value for each half second */
-export function loudness(samples: Int16Array, rate: number): number[] {
-  const step = Math.floor(rate / LOUDNESS_PER_SECOND);
+/** In dB, one value for each half second if nothing else is asked */
+export function loudness(
+  samples: Int16Array,
+  rate: number,
+  perSecond = LOUDNESS_PER_SECOND,
+): number[] {
+  const step = Math.floor(rate / perSecond);
   return Array.from({ length: Math.floor(samples.length / step) }, (_, i) => {
     let sum = 0;
     for (let k = i * step; k < (i + 1) * step; k++) sum += samples[k] * samples[k];

@@ -1,14 +1,28 @@
 import { pathToFileURL } from 'url';
-import { BLUR, colors, DIM, pieces, zoom } from 'services/video-editor/picture';
+import { isWipe, TWipe } from 'services/video-editor/effects';
+import { Graphics } from 'services/video-editor/gl';
+import {
+  BLUR,
+  colors,
+  DIM,
+  drawing,
+  layerSize,
+  needsBaking,
+  pieces,
+  zoom,
+} from 'services/video-editor/picture';
 import {
   captions,
+  emptyProject,
   ICaption,
   IClip,
   IMedia,
   IPlaced,
   IProject,
   place,
+  placeLayer,
   projectSeconds,
+  TBlend,
   toFile,
 } from 'services/video-editor/project';
 import { drawCaption, drawText, textOpacity } from 'services/video-editor/text';
@@ -40,8 +54,9 @@ export class Player {
   onPlaying: (isPlaying: boolean) => void = () => {};
   onProblem: (message: string) => void = () => {};
 
-  private project: IProject | null = null;
+  private project = emptyProject('', '');
   private placed: IPlaced[] = [];
+  private layers: IPlaced[] = [];
   private captions: ICaption[] = [];
   private open = new Map<string, IOpen>();
   /** Small copies of files that this browser can not play */
@@ -50,11 +65,15 @@ export class Player {
   private lastTick = 0;
   private context: CanvasRenderingContext2D;
   private layer = document.createElement('canvas');
+  /** What the graphics card gets: a clip with its colors, or a layer */
+  private source = document.createElement('canvas');
+  private graphics: Graphics | null = null;
+  private hasNoGraphics = false;
   private filters = document.createElementNS(SVG, 'svg');
   private isClosed = false;
 
   constructor(private canvas: HTMLCanvasElement, private files: IPreviewFiles) {
-    this.context = canvas.getContext('2d');
+    this.context = getContext(canvas);
     this.filters.setAttribute('width', '0');
     this.filters.setAttribute('height', '0');
     this.filters.style.position = 'absolute';
@@ -68,17 +87,19 @@ export class Player {
     cancelAnimationFrame(this.frame);
     [...this.open.keys()].forEach(id => this.closeClip(id));
     this.filters.remove();
+    this.graphics?.close();
   }
 
   setProject(project: IProject, size: { width: number; height: number }) {
     this.project = project;
     this.placed = place(project.clips);
+    this.layers = project.layers.map(placeLayer);
     this.captions = captions(project);
     [this.canvas, this.layer].forEach(canvas => {
       if (canvas.width !== size.width) canvas.width = size.width;
       if (canvas.height !== size.height) canvas.height = size.height;
     });
-    const ids = [...project.clips, ...project.sounds].map(({ id }) => id);
+    const ids = [...project.clips, ...project.layers, ...project.sounds].map(({ id }) => id);
     [...this.open.keys()].filter(id => !ids.includes(id)).forEach(id => this.closeClip(id));
     this.updateFilters();
     if (this.time > projectSeconds(project)) this.seek(projectSeconds(project));
@@ -95,7 +116,7 @@ export class Player {
   }
 
   seek(time: number) {
-    this.time = Math.max(0, Math.min(time, this.project ? projectSeconds(this.project) : 0));
+    this.time = Math.max(0, Math.min(time, projectSeconds(this.project)));
     this.onTime(this.time);
   }
 
@@ -109,8 +130,6 @@ export class Player {
     this.frame = requestAnimationFrame(this.tick);
     const passed = Math.min(0.1, (now - this.lastTick) / 1000);
     this.lastTick = now;
-    if (!this.project) return;
-
     if (this.isPlaying && !this.isWaiting()) {
       const end = projectSeconds(this.project);
       this.seek(this.time + passed);
@@ -122,7 +141,7 @@ export class Player {
 
   /** The clock stands still until the video is there, or the sound would start without it */
   private isWaiting() {
-    return this.active().some(({ clip }) => {
+    return [...this.active(), ...this.activeLayers()].some(({ clip }) => {
       const picture = this.open.get(clip.id)?.picture;
       return picture instanceof HTMLVideoElement && (picture.readyState < 2 || picture.seeking);
     });
@@ -135,10 +154,14 @@ export class Player {
     return this.placed.filter(({ from, to }) => time >= from && time < to);
   }
 
+  private activeLayers() {
+    return this.layers.filter(({ from, to }) => this.time >= from && this.time < to);
+  }
+
   /* ---------- files ---------- */
 
   private syncMedia() {
-    this.placed.forEach(item => {
+    [...this.placed, ...this.layers].forEach(item => {
       const { clip, from, to } = item;
       if (this.time < from - PRELOAD || this.time > to + 1) {
         this.closeClip(clip.id);
@@ -263,7 +286,7 @@ export class Player {
   private drawClip(item: IPlaced) {
     const { clip, from, to } = item;
     const { width, height } = this.layer;
-    const context = this.layer.getContext('2d');
+    const context = getContext(this.layer);
     context.fillStyle = '#000';
     context.fillRect(0, 0, width, height);
     const picture = this.open.get(clip.id)?.picture;
@@ -289,6 +312,89 @@ export class Player {
     context.restore();
   }
 
+  private getGraphics() {
+    if (this.graphics?.isLost) this.graphics = null;
+    if (this.graphics || this.hasNoGraphics) return this.graphics;
+    try {
+      this.graphics = new Graphics();
+    } catch (e: unknown) {
+      this.stopGraphics(e);
+    }
+    return this.graphics;
+  }
+
+  private stopGraphics(e: unknown) {
+    this.hasNoGraphics = true;
+    this.graphics = null;
+    this.onProblem((e as Error).message);
+  }
+
+  /** Effects, movement and wipes of the clip that was drawn. Null when there is nothing to do. */
+  private finish(item: IPlaced, wipe?: { name: TWipe; part: number }) {
+    if (!wipe && !needsBaking(item.clip)) return null;
+    const graphics = this.getGraphics();
+    if (!graphics) return null;
+    const { width, height } = this.layer;
+    const context = resize(this.source, width, height);
+    if (colors(item.clip)) context.filter = getFilter(item.clip);
+    context.drawImage(this.layer, 0, 0);
+    context.filter = 'none';
+    try {
+      const how = drawing(item, this.time, width, height);
+      graphics.draw(this.source, { ...how, wipe }, width, height);
+      return graphics.canvas;
+    } catch (e: unknown) {
+      this.stopGraphics(e);
+      return null;
+    }
+  }
+
+  private drawLayer(item: IPlaced) {
+    const { width, height } = this.canvas;
+    const picture = this.open.get(item.clip.id)?.picture;
+    const graphics = this.getGraphics();
+    if (!picture || !graphics || !pictureSize(picture)[0]) return;
+    const blend = this.project.layers.find(({ id }) => id === item.clip.id)?.blend ?? 'normal';
+    const size = layerSize(item.clip, width, height);
+    resize(this.source, size.width, size.height).drawImage(picture, 0, 0, size.width, size.height);
+    try {
+      graphics.draw(this.source, drawing(item, this.time, width, height, blend), width, height);
+    } catch (e: unknown) {
+      this.stopGraphics(e);
+      return;
+    }
+    this.context.save();
+    this.context.globalCompositeOperation = BLENDS[blend];
+    this.context.drawImage(graphics.canvas, 0, 0);
+    this.context.restore();
+  }
+
+  /** The color of a green or blue screen, from the edges of the picture that is shown now */
+  findScreenColor(id: string): string | null {
+    const picture = this.open.get(id)?.picture;
+    if (!picture || !pictureSize(picture)[0]) return null;
+    const [width, height] = [64, 36];
+    const canvas = document.createElement('canvas');
+    const context = resize(canvas, width, height);
+    context.drawImage(picture, 0, 0, width, height);
+    const { data } = context.getImageData(0, 0, width, height);
+    const found: number[][] = [];
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        // A person stands in the middle, down to the bottom
+        if (x > 9 && x < width - 10 && y > 5) continue;
+        const [r, g, b] = data.slice((y * width + x) * 4);
+        if (Math.max(g, b) - r > 25 && Math.abs(g - b) > 15) found.push([r, g, b]);
+      }
+    }
+    if (found.length < 40) return null;
+    const middle = [0, 1, 2].map(i => {
+      const values = found.map(color => color[i]).sort((a, b) => a - b);
+      return values[Math.floor(values.length / 2)];
+    });
+    return `#${middle.map(value => value.toString(16).padStart(2, '0')).join('')}`;
+  }
+
   private draw() {
     const { width, height } = this.canvas;
     const { context } = this;
@@ -298,12 +404,15 @@ export class Player {
     this.active().forEach((item, i) => {
       this.drawClip(item);
       context.save();
-      if (colors(item.clip)) context.filter = `url(#video-editor-${item.clip.id})`;
       const next = this.active()[i + 1];
       const [mine, comes] = [i > 0 ? item : null, next ?? null];
       const both = mine ?? comes;
       const part = both ? (this.time - both.from) / both.overlap : 1;
       let left = 0;
+      const wipe =
+        mine && isWipe(item.clip.transition) ? { part, name: item.clip.transition } : undefined;
+      const finished = this.finish(item, wipe);
+      if (!finished && colors(item.clip)) context.filter = getFilter(item.clip);
       switch (both?.clip.transition) {
         case 'fade':
           if (mine) context.globalAlpha = part;
@@ -322,9 +431,10 @@ export class Player {
           }
           break;
       }
-      context.drawImage(this.layer, left, 0);
+      context.drawImage(finished ?? this.layer, left, 0);
       context.restore();
     });
+    this.activeLayers().forEach(item => this.drawLayer(item));
 
     this.project.texts.forEach(text => {
       const opacity = textOpacity(text, this.time);
@@ -337,6 +447,30 @@ export class Player {
     const caption = this.captions.find(({ start, end }) => this.time >= start && this.time < end);
     if (caption) drawCaption(context, caption, this.project, width, height);
   }
+}
+
+const BLENDS: Record<TBlend, GlobalCompositeOperation> = {
+  normal: 'source-over',
+  screen: 'screen',
+  add: 'lighter',
+  multiply: 'multiply',
+};
+
+const getFilter = ({ id }: IClip) => `url(#video-editor-${id})`;
+
+function getContext(canvas: HTMLCanvasElement) {
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('There is nothing to draw on');
+  return context;
+}
+
+/** An empty canvas of this size */
+function resize(canvas: HTMLCanvasElement, width: number, height: number) {
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  const context = getContext(canvas);
+  context.clearRect(0, 0, width, height);
+  return context;
 }
 
 /** Zero while there is nothing to draw yet */

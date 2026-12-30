@@ -121,16 +121,22 @@ function Test-Videos {
   $answer = Use-Tool 'edit_video' @{ clips = @(@{ file = "$work\recording.mp4" }); output = "$work\norwegian.mp4"; captions = 'nb'; quality = 720; fps = 30 } 420
   Write-Host "Norwegian captions: $($answer.text)"
   if ($answer.text -notmatch 'hus') { throw "Speech was not translated: $($answer.text)" }
+  # Drawn by the graphics card, or by the processor on this computer without one
+  $clips = @(
+    @{ file = "$work\recording.mp4"; end = 2; effectNames = @('film', 'vignette', 'grain'); stabilize = $true; cleanSound = $true },
+    @{ file = "$work\recording.mp4"; start = 2; end = 4; effectNames = @('oldfilm'); transition = 'clock' })
+  $answer = Use-Tool 'edit_video' @{ clips = $clips; output = "$work\effects.mp4"; quality = 720; fps = 30; removeSilence = $true } 420
+  Write-Host "Effects: $($answer.text)"
   $answer = Use-Tool 'make_vertical_clips' @{ file = "$work\recording.mp4"; count = 1; seconds = 5; captions = $true } 420
   Write-Host "Vertical clip: $($answer.text)"
 
   $vertical = (Get-ChildItem "$work\Vertical clips\*.mp4").FullName
-  $wanted = @{ "$work\spoken.mp4" = '1920,1080,60/1'; "$work\norwegian.mp4" = '1280,720,30/1'; $vertical = '1080,1920,60/1' }
+  $wanted = @{ "$work\spoken.mp4" = '1920,1080,60/1'; "$work\norwegian.mp4" = '1280,720,30/1'; $vertical = '1080,1920,60/1'; "$work\effects.mp4" = '1280,720,30/1' }
   foreach ($file in $wanted.Keys) {
     $found = & "$tools\ffprobe.exe" -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate -of csv=p=0 $file
     if ("$found".Trim() -ne $wanted[$file]) { throw "$file is $found instead of $($wanted[$file])" }
     $name = [IO.Path]::GetFileNameWithoutExtension($file)
-    & "$tools\ffmpeg.exe" -v error -y -ss 2 -i $file -frames:v 1 "$OutputDirectory\video-$name.jpg"
+    & "$tools\ffmpeg.exe" -v error -y -ss 1 -i $file -frames:v 1 "$OutputDirectory\video-$name.jpg"
   }
 
   Use-Tool 'add_source' @{ type = 'ffmpeg_source'; name = 'Voice'; settings = @{ local_file = "$work\speech.wav"; looping = $true } } | Out-Null

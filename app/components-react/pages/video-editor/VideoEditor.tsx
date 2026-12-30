@@ -4,7 +4,14 @@ import { Services } from 'components-react/service-provider';
 import React, { useEffect, useRef, useState } from 'react';
 import { $t } from 'services/i18n';
 import type { TEditorTask } from 'services/video-editor';
-import { outputSize, projectSeconds } from 'services/video-editor/project';
+import { changePlacement, placementAt } from 'services/video-editor/curves';
+import {
+  changeLayer,
+  outputSize,
+  placeLayer,
+  projectSeconds,
+  toFile,
+} from 'services/video-editor/project';
 import {
   CaptionsDialog,
   chooseFiles,
@@ -120,6 +127,37 @@ function VideoEditor(p: { onReady: () => void }) {
     await editor.add(files).catch((e: unknown) => message.error((e as Error).message));
   }
 
+  async function addOverlay() {
+    const files = await chooseFiles();
+    await editor.addOverlay(files).catch((e: unknown) => message.error((e as Error).message));
+  }
+
+  /** A layer can be moved in the picture itself */
+  function moveLayer(e: React.PointerEvent<HTMLCanvasElement>) {
+    const layer = project.layers.find(({ id }) => id === selected);
+    if (!layer || !canvas.current) return;
+    const { clientX, clientY } = e;
+    const { width, height } = canvas.current.getBoundingClientRect();
+    const time = toFile(placeLayer(layer), editor.time);
+    const { x, y } = placementAt(layer.keys, time);
+    editor.player?.pause();
+    const move = (event: PointerEvent) => {
+      const patch = {
+        x: x + (event.clientX - clientX) / width,
+        y: y + (event.clientY - clientY) / height,
+      };
+      const keys = changePlacement(layer.keys, time, patch);
+      editor.change(old => changeLayer(old, layer.id, { keys }), `${layer.id} move`);
+    };
+    const end = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      editor.endChange();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+  }
+
   const chosen = project.clips.filter(({ id }) => id === selected);
   const clips = (chosen.length ? chosen : project.clips).filter(({ media }) => media.audioTracks);
 
@@ -141,6 +179,9 @@ function VideoEditor(p: { onReady: () => void }) {
           {$t('Add files')}
         </Button>
         <Button onClick={() => editor.addText()}>{$t('Text')}</Button>
+        <Button disabled={!seconds} onClick={addOverlay} data-name="editor-overlay">
+          {$t('Picture on top')}
+        </Button>
         <Button disabled={!clips.length} onClick={() => setDialog('captions')}>
           {$t('Captions')}
         </Button>
@@ -164,7 +205,7 @@ function VideoEditor(p: { onReady: () => void }) {
 
       <div className={styles.middle}>
         <div className={styles.preview}>
-          <canvas ref={canvas} />
+          <canvas ref={canvas} onPointerDown={moveLayer} />
           {!project.clips.length && (
             <div className={styles.empty}>
               <p>{$t('Add a recording, or drop files here.')}</p>
@@ -280,6 +321,7 @@ function TaskBar() {
   const names: Record<TEditorTask, string> = {
     '': '',
     preview: '',
+    search: $t('Looking through the video'),
     export: $t('Making your video'),
     captions: $t('Writing captions'),
     vertical: $t('Making vertical clips'),

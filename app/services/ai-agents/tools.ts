@@ -18,6 +18,7 @@ import { StreamAlertsService } from 'services/stream-alerts';
 import { StreamingService } from 'services/streaming';
 import { SubtitlesService } from 'services/subtitles';
 import { VideoEditorService } from 'services/video-editor';
+import { EFFECTS } from 'services/video-editor/effects';
 import * as obs from '../../../obs-api';
 import type { ITool, IToolImage } from './protocol';
 
@@ -448,13 +449,16 @@ export class AgentTools {
       args: {
         clips: {
           type: 'array',
-          description: 'In order: { file, start, end, look, fit, transition }. Times in seconds.',
+          description: `In order: { file, start, end, look, fit, transition, stabilize, cleanSound, effectNames }. Times in seconds. Effects: ${Object.keys(
+            EFFECTS,
+          ).join(', ')}`,
         },
         output: { type: 'string', description: 'Full path of the .mp4 to make' },
         shape: { type: 'string', description: '16:9, 9:16, 1:1 or 4:5. Default: 16:9' },
         quality: { type: 'number', description: 'Shortest side: 720, 1080, 1440 or 2160' },
         fps: { type: 'number', description: 'Default: 60' },
         title: { type: 'string', description: 'Text on the first seconds' },
+        removeSilence: { type: 'boolean', description: 'Takes out parts where nobody talks' },
         captions: {
           type: 'string',
           description: 'Language code to write captions in, or "spoken" for the spoken language',

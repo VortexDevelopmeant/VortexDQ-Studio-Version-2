@@ -235,6 +235,10 @@
   background: #6b4aa3;
 }
 
+.layer {
+  background: #a3662c;
+}
+
 .sound {
   background: #2c7a54;
 }
@@ -295,4 +299,48 @@
   margin-left: -1px;
   background: var(--red);
   pointer-events: none;
+}
+
+.effect {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+
+  > div:first-child {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.points {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+
+  button {
+    border: 0;
+    background: var(--section);
+    color: inherit;
+    cursor: pointer;
+  }
+}
+
+.words button {
+  padding: 1px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.words .cut-word {
+  background: var(--red);
+  color: #fff;
+  text-decoration: line-through;
 }

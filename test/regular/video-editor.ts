@@ -1,6 +1,14 @@
 import test from 'ava';
 import { quietCuts, sentences, spread, toWords } from '../../app/services/video-editor/captions';
 import {
+  CENTERED,
+  changePlacement,
+  IMoveKey,
+  placementAt,
+  setKey,
+} from '../../app/services/video-editor/curves';
+import { EFFECTS, TEffectKind, wipeMask } from '../../app/services/video-editor/effects';
+import {
   bestMoments,
   loudness,
   LOUDNESS_PER_SECOND,
@@ -9,11 +17,15 @@ import { colors, pieces } from '../../app/services/video-editor/picture';
 import {
   captions,
   changeClip,
+  completeProject,
   emptyProject,
   IClip,
   IMedia,
   IWord,
+  layerRows,
+  liftClip,
   makeClip,
+  makeLayer,
   moveClip,
   outputSize,
   place,
@@ -22,6 +34,14 @@ import {
   split,
 } from '../../app/services/video-editor/project';
 import { encoders, render } from '../../app/services/video-editor/render';
+import { getEffectShader } from '../../app/services/video-editor/shaders';
+import {
+  cutOut,
+  envelope,
+  findOffset,
+  silences,
+  splitAt,
+} from '../../app/services/video-editor/tools';
 
 const media: IMedia = {
   path: 'C:\\Videos\\my stream.mp4',
@@ -208,8 +228,181 @@ test('muted tracks are not in the finished video', t => {
     encoder: ['-c:v', 'libx264'],
     hardwareDecoding: false,
   };
-  const { graph, args } = render(project(clip('a', { volumes: [0, 1.5] })), output, [], null);
+  const { graph, args } = render(
+    project(clip('a', { volumes: [0, 1.5] })),
+    output,
+    [],
+    null,
+    prepared,
+  );
   t.false(graph.includes('[0:a:0]'));
   t.true(graph.includes('[0:a:1]'));
   t.true(args('filters.txt').includes(media.path));
+});
+
+/* ---------- parts of Kdenlive and Natron ---------- */
+
+const key = (time: number, x: number): IMoveKey => ({ ...CENTERED, time, x });
+const prepared = { baked: new Map<string, string>(), masks: new Map<string, string>() };
+
+test('moves smoothly through the points, and never past them', t => {
+  const keys = [key(0, 0), key(1, 1), key(2, 1), key(3, 0.5)];
+  keys.forEach(({ time, x }) => t.is(placementAt(keys, time).x, x));
+  t.is(placementAt(keys, -5).x, 0);
+  t.is(placementAt(keys, 9).x, 0.5);
+  let before = 0;
+  for (let time = 0; time <= 1; time += 0.05) {
+    const { x } = placementAt(keys, time);
+    t.true(x >= before && x <= 1.000001);
+    before = x;
+  }
+  for (let time = 1; time <= 2; time += 0.1) t.true(Math.abs(placementAt(keys, time).x - 1) < 1e-9);
+  t.deepEqual(placementAt([], 3), CENTERED);
+});
+
+test('changes the place always, or at one moment when it moves', t => {
+  const [only] = changePlacement([], 4, { scale: 2 });
+  t.is(only.scale, 2);
+  t.is(changePlacement([only], 8, { x: 0 }).length, 1);
+  const two = setKey([only], 8, {});
+  t.is(two.length, 2);
+  const three = changePlacement(two, 6, { x: 0 });
+  t.deepEqual(
+    three.map(({ time, x }) => [time, x]),
+    [
+      [4, 0.5],
+      [6, 0],
+      [8, 0.5],
+    ],
+  );
+});
+
+test('cuts out words and silence, and keeps the rest', t => {
+  const before = project(clip('a', { start: 10, end: 20, transition: 'fade' }), clip('b'));
+  let count = 0;
+  const makeId = () => `n${(count += 1)}`;
+  const cuts = [
+    { start: 5, end: 11 },
+    { start: 14, end: 15 },
+    { start: 14.5, end: 16 },
+  ];
+  const { clips } = cutOut(before, 'a', cuts, makeId);
+  t.deepEqual(
+    clips.map(({ start, end }) => [start, end]),
+    [
+      [11, 14],
+      [16, 20],
+      [0, 100],
+    ],
+  );
+  t.is(clips[0].id, 'a');
+  t.is(clips[1].transition, 'none');
+  t.is(cutOut(before, 'a', [], makeId), before);
+  t.is(splitAt(before, 'a', [9, 12, 15, 20], makeId).clips.length, 4);
+});
+
+test('finds silence between talking', t => {
+  const levels = Array.from({ length: 200 }, (_, i) => (i >= 80 && i < 140 ? -65 : -20 - (i % 7)));
+  const [found, ...others] = silences(levels, 100);
+  t.is(others.length, 0);
+  t.true(Math.abs(found.start - 104.15) < 0.06 && Math.abs(found.end - 106.85) < 0.06);
+  // The same loudness all the time is not silence
+  t.deepEqual(
+    silences(
+      Array.from({ length: 200 }, (_, i) => -30 - (i % 5)),
+      0,
+    ),
+    [],
+  );
+});
+
+test('finds the same sound in two files', t => {
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const steps = Array.from({ length: 300 }, () => random() ** 3 * 20000);
+  const sound = (from: number, seconds: number) =>
+    Int16Array.from({ length: seconds * 8000 }, (_, i) => {
+      const time = from + i / 8000;
+      return Math.sin(i) * steps[Math.floor(time * 10)] + (random() - 0.5) * 2000;
+    });
+  const main = envelope(sound(0, 25), 8000);
+  const later = findOffset(main, envelope(sound(6.3, 8), 8000));
+  t.true(Math.abs(later.seconds - 6.3) < 0.02);
+  t.true(later.match > 1.8);
+  const earlier = findOffset(envelope(sound(5, 8), 8000), envelope(sound(2, 20), 8000));
+  t.true(Math.abs(earlier.seconds + 3) < 0.02);
+  const other = Int16Array.from({ length: 64000 }, (_, i) => (random() * (i % 9000) * 2) | 0);
+  t.true(findOffset(main, envelope(other, 8000)).match < 1.4);
+});
+
+test('wipes start with nothing and end with everything', t => {
+  const wipe = Uint16Array.from([0, 30000, 65535]);
+  t.deepEqual([...wipeMask(wipe, 0)], [0, 0, 0]);
+  t.deepEqual([...wipeMask(wipe, 1)], [255, 255, 255]);
+  const [first, , last] = wipeMask(wipe, 0.5);
+  t.true(first === 255 && last === 0);
+});
+
+test('lifts a clip, and gives every layer a free row', t => {
+  const lifted = liftClip(project(clip('a', { end: 5 }), clip('b', { start: 2, end: 4 })), 'b');
+  t.is(lifted.clips.length, 1);
+  t.like(lifted.layers[0], { id: 'b', at: 5, start: 2, end: 4 });
+  t.is(liftClip(project(clip('a')), 'a').layers.length, 0);
+  const layer = (at: number) => ({ ...makeLayer(`${at}`, media, at), end: 3 });
+  t.deepEqual(layerRows([layer(0), layer(2), layer(3), layer(4)]), [0, 1, 0, 2]);
+});
+
+test('completes projects from before, and drops effects that do not exist', t => {
+  const old = JSON.parse(JSON.stringify(project(clip('a'))));
+  delete old.layers;
+  delete old.clips[0].keys;
+  old.clips[0].effects = [
+    { id: '1', kind: 'grain', values: { size: 99, amount: 'much' } },
+    { id: '2', kind: 'constructor', values: {} },
+    { id: '3', kind: 'greenscreen', values: { color: 'red; }' } },
+  ];
+  const { layers, clips } = completeProject(old);
+  t.deepEqual(layers, []);
+  t.deepEqual(clips[0].keys, []);
+  t.deepEqual(
+    clips[0].effects.map(({ values }) => values),
+    [
+      { size: 8, amount: 0.3 },
+      { color: '#00d000', black: 0.1, white: 0.9, spill: 1 },
+    ],
+  );
+});
+
+test('every effect setting reaches its shader', t => {
+  (Object.keys(EFFECTS) as TEffectKind[]).forEach(kind => {
+    const uniforms = getEffectShader(kind)
+      .match(/uniform [^;]+/g)
+      .join(' ');
+    const names = Object.keys(EFFECTS[kind]).filter(name => !EFFECTS[kind][name].options);
+    names.forEach(name => t.regex(uniforms, new RegExp(`\\bu_${name}\\b`), kind));
+  });
+});
+
+test('puts prepared pictures, wipes and layers in the finished video', t => {
+  const layer = { ...makeLayer('l', media, 3), end: 2 };
+  const all = {
+    ...project(clip('a', { end: 5 }), clip('b', { end: 5, transition: 'clock' })),
+    layers: [layer, { ...layer, id: 'm', blend: 'screen' as const, volume: 0 }],
+  };
+  const size = { width: 1920, height: 1080, fps: 60 };
+  const output = { ...size, file: 'o', encoder: [] as string[], hardwareDecoding: false };
+  const made = {
+    baked: new Map([
+      ['a', 'a.mkv'],
+      ['l', 'l.mkv'],
+      ['m', 'm.mkv'],
+    ]),
+    masks: new Map([['b', 'b.gray']]),
+  };
+  const { graph, args } = render(all, output, [], null, made);
+  t.regex(graph, /maskedmerge/);
+  t.regex(graph, /alphamerge,setpts=PTS\+3\/TB/);
+  t.regex(graph, /blend=all_mode=screen/);
+  t.is(args('f').filter(arg => arg === '-i').length, 7);
+  t.is((graph.match(/adelay=3000/g) || []).length, 1);
 });

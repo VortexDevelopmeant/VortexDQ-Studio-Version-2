@@ -4,13 +4,18 @@ import { Services } from 'components-react/service-provider';
 import { $t } from 'services/i18n';
 import {
   emptyProject,
+  ILayer,
   IProject,
+  ISound,
   makeClip,
+  makeLayer,
   makeText,
+  place,
   projectSeconds,
   removeItem,
   split,
 } from 'services/video-editor/project';
+import { cutOut, splitAt } from 'services/video-editor/tools';
 import type { Player } from './player';
 
 const LAST = 'VortexdqStudioVideoProject';
@@ -81,9 +86,10 @@ export class Editor {
   }
 
   private travel(from: IProject[], to: IProject[]) {
-    if (!from.length) return;
+    const project = from.pop();
+    if (!project) return;
     to.push(this.project);
-    this.project = from.pop();
+    this.project = project;
     this.lastChange = '';
     this.changed();
   }
@@ -146,6 +152,62 @@ export class Editor {
     this.setProblem(problems.join(' '));
   }
 
+  /** Puts pictures and videos on top, where the playhead is */
+  async addOverlay(files: string[]) {
+    if (!files.length) return;
+    const { VideoEditorService } = Services;
+    const { media, problems } = await VideoEditorService.actions.return.addMedia(files);
+    const pictures = media.filter(({ kind }) => kind !== 'audio');
+    const layers = pictures.map(item => makeLayer(uuid(), item, this.time));
+    if (layers.length) {
+      this.change(project => ({ ...project, layers: [...project.layers, ...layers] }));
+      this.select(layers[0].id);
+    }
+    this.setProblem(problems.join(' '));
+  }
+
+  /* ---------- tools ---------- */
+
+  /** @returns how many cuts were made */
+  async cutScenes(id: string) {
+    const times = await Services.VideoEditorService.actions.return.findScenes(this.findClip(id));
+    this.change(project => splitAt(project, id, times, uuid));
+    return times.length;
+  }
+
+  /** @returns how many silent parts were taken out */
+  async cutSilences(id: string) {
+    const cuts = await Services.VideoEditorService.actions.return.findSilences(this.findClip(id));
+    this.change(project => cutOut(project, id, cuts, uuid));
+    return cuts.length;
+  }
+
+  /** Moves a layer or sound to where the same is heard in the video below it */
+  async sync(id: string) {
+    const { layers, sounds, clips } = this.project;
+    const item = [...layers, ...sounds].find(other => other.id === id);
+    if (!item) return;
+    const heard = place(clips).filter(({ clip }) => clip.media.audioTracks && clip.speed === 1);
+    const main = heard.find(({ from, to }) => item.at >= from && item.at < to) ?? heard[0];
+    if (!main) throw new Error($t('There is no video with sound at normal speed below it.'));
+    const { findSync } = Services.VideoEditorService.actions.return;
+    const later = await findSync(main.clip.media, item.media);
+    const at = main.from + later + item.start - main.clip.start;
+    const move = <T extends ILayer | ISound>(old: T): T =>
+      old.id === id ? { ...old, at: Math.max(0, at), start: old.start + Math.max(0, -at) } : old;
+    this.change(project => ({
+      ...project,
+      layers: project.layers.map(move),
+      sounds: project.sounds.map(move),
+    }));
+  }
+
+  private findClip(id: string) {
+    const found = this.project.clips.find(clip => clip.id === id);
+    if (!found) throw new Error($t('Choose a video.'));
+    return found;
+  }
+
   addText() {
     const id = uuid();
     this.change(project => ({
@@ -176,9 +238,8 @@ export class Editor {
   save() {
     window.clearTimeout(this.saveTimer);
     this.saveTimer = 0;
-    if (!this.project.clips.length && !this.project.texts.length && !this.project.sounds.length) {
-      return;
-    }
+    const { clips, layers, texts, sounds } = this.project;
+    if (![clips, layers, texts, sounds].some(items => items.length)) return;
     localStorage.setItem(LAST, this.project.id);
     Services.VideoEditorService.actions.return
       .saveProject(this.project)
