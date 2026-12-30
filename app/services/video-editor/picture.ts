@@ -1,6 +1,7 @@
+import { animate, isMoving } from './animation';
 import { IPlacement, placementAt } from './curves';
-import { IEffect, TWipe } from './effects';
-import { IArea, IClip, ILayer, IPlaced, TLook } from './project';
+import { IEffect, isJump, TJump, TWipe } from './effects';
+import { IArea, ICamera, IClip, ILayer, IPlaced, TLook } from './project';
 
 /**
  * Where the pictures go and what is done to their colors. The preview and the finished video both
@@ -16,6 +17,7 @@ export interface IDrawing {
   time: number;
   ground: 'nothing' | 'black' | 'white';
   wipe?: { name: TWipe; part: number };
+  jump?: { name: TJump; part: number };
 }
 
 export interface IPiece {
@@ -45,22 +47,78 @@ function cut(part: IArea, sourceShape: number, shape: number, focus: number): IA
   return { ...part, height, y: part.y + (part.height - height) / 2 };
 }
 
+const between = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+
+/** The biggest part of a camera with this shape, around the face */
+function cutCamera(camera: ICamera, sourceShape: number, shape: number): IArea {
+  const part = cut(camera, sourceShape, shape, 0.5);
+  const { face } = camera;
+  if (!face) return part;
+  return {
+    ...part,
+    x: between(face.x - part.width / 2, camera.x, camera.x + camera.width - part.width),
+    // Shoulders are more interesting than the ceiling
+    y: between(face.y - part.height * 0.45, camera.y, camera.y + camera.height - part.height),
+  };
+}
+
+export const MAX_CAMERAS = 6;
+/** How many cameras are next to each other, for each row */
+const CAMERA_ROWS = [[], [1], [2], [3], [2, 2], [3, 2], [3, 3]];
+
+/** How much of the height the cameras get */
+const CAMERA_SHARES = [0, 0.36, 0.36, 0.28, 0.46, 0.46, 0.46];
+export const cameraShare = ({ cameras, cameraSize }: IClip) =>
+  cameraSize || CAMERA_SHARES[Math.min(cameras.length, MAX_CAMERAS)];
+
+function cameraPieces(clip: IClip, width: number, height: number): IPiece[] {
+  const { media, focus, camerasBelow } = clip;
+  const cameras = clip.cameras.slice(0, MAX_CAMERAS);
+  const shape = media.width / media.height;
+  const rows = CAMERA_ROWS[cameras.length];
+  const all = even(height * cameraShare(clip));
+  const rest = height - all;
+  const game: IPiece = {
+    width,
+    x: 0,
+    y: camerasBelow ? 0 : all,
+    height: rest,
+    blurred: false,
+    from: cut(WHOLE, shape, width / rest, focus),
+  };
+  let index = 0;
+  const placed = rows.flatMap((count, row) => {
+    // Whole even pixels, without a line between them
+    const edge = (size: number, i: number, of: number) => even((size * i) / of);
+    const top = edge(all, row, rows.length);
+    const bottom = edge(all, row + 1, rows.length);
+    return Array.from({ length: count }, (_, column) => {
+      const left = edge(width, column, count);
+      const box = { width: edge(width, column + 1, count) - left, height: bottom - top };
+      index += 1;
+      return {
+        ...box,
+        x: left,
+        y: top + (camerasBelow ? rest : 0),
+        blurred: false,
+        from: cutCamera(cameras[index - 1], shape, box.width / box.height),
+      };
+    });
+  });
+  return [...placed, game];
+}
+
 const WHOLE: IArea = { x: 0, y: 0, width: 1, height: 1 };
 const even = (size: number) => Math.round(size / 2) * 2;
 
 export function pieces(clip: IClip, width: number, height: number): IPiece[] {
-  const { media, fit, focus, camera } = clip;
+  const { media, focus, cameras } = clip;
+  // Without a camera there is only the game
+  const fit = clip.fit === 'camera' && !cameras.length ? 'fill' : clip.fit;
   const shape = media.width / media.height;
   const full = { width, height, x: 0, y: 0, blurred: false };
   if (fit === 'fill') return [{ ...full, from: cut(WHOLE, shape, width / height, focus) }];
-  if (fit === 'camera') {
-    const top = even(height * 0.36);
-    const rest = height - top;
-    return [
-      { ...full, height: top, from: cut(camera, shape, width / top, 0.5) },
-      { ...full, y: top, height: rest, from: cut(WHOLE, shape, width / rest, focus) },
-    ];
-  }
+  if (fit === 'camera') return cameraPieces(clip, width, height);
 
   const isWide = shape > width / height;
   const inside = isWide
@@ -116,23 +174,45 @@ export function colors(clip: IClip): number[][] | null {
 }
 
 /** Effects and movement are made by the graphics card, everything else is faster without this */
-export const needsBaking = ({ effects, keys }: IClip) => effects.length > 0 || keys.length > 0;
+export const needsBaking = ({ effects, keys, animation }: IClip) =>
+  effects.length > 0 || keys.length > 0 || isMoving(animation);
+
+/** The jump to or from another clip that it is in at this time */
+export function jumpAt({ enter, leave }: IPlaced, time: number): IDrawing['jump'] {
+  const found = [enter, leave].find(
+    item => item && isJump(item.name) && time >= item.from && time < item.to,
+  );
+  if (!found || !isJump(found.name)) return undefined;
+  return { name: found.name, part: (time - found.from) / (found.to - found.from) };
+}
+
+/** The times that a clip is in a jump and seen, so only those have to be made by the graphics card */
+export function jumpTimes({ enter, leave }: IPlaced): { from: number; to: number }[] {
+  const middle = ({ from, to }: { from: number; to: number }) => (from + to) / 2;
+  return [
+    ...(enter && isJump(enter.name) ? [{ from: middle(enter), to: enter.to }] : []),
+    ...(leave && isJump(leave.name) ? [{ from: leave.from, to: middle(leave) }] : []),
+  ];
+}
 
 /** How to draw a clip or layer at this time. The preview uses this as well. */
 export function drawing(
-  { clip, from }: IPlaced,
+  item: IPlaced,
   time: number,
   width: number,
   height: number,
   blend?: ILayer['blend'],
 ): IDrawing {
+  const { clip, from, to, box } = item;
   const grounds = { normal: 'nothing', screen: 'black', add: 'black', multiply: 'white' } as const;
+  const placement = placementAt(clip.keys, clip.start + (time - from) * clip.speed);
   return {
     effects: clip.effects,
-    placement: placementAt(clip.keys, clip.start + (time - from) * clip.speed),
-    box: blend ? layerSize(clip, width, height) : { width, height },
+    placement: animate(placement, clip.animation, time - from, to - from),
+    box: box ?? (blend ? layerSize(clip, width, height) : { width, height }),
     time: time - from,
     ground: blend ? grounds[blend] : 'black',
+    jump: jumpAt(item, time),
   };
 }
 

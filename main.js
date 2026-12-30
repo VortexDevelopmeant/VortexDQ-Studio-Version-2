@@ -95,6 +95,7 @@ const {
 } = require('./app/util/vc-runtime-check');
 const { offerUpdate, removeOldApp } = require('./app/util/app-updater');
 const { createCrashHandler } = require('./app/util/crash-report');
+const { createStreamProof } = require('./app/util/stream-proof');
 const uuid = require('uuid/v4');
 const semver = require('semver');
 const windowStateKeeper = require('electron-window-state');
@@ -127,6 +128,13 @@ const releaseChannel = (() => {
 let workerWindow;
 let mainWindow;
 let childWindow;
+
+const streamProof = createStreamProof({
+  app,
+  file: path.join(app.getPath('userData'), 'stream-proof.json'),
+  getWindows: () => BrowserWindow.getAllWindows(),
+  log: message => console.log(message),
+});
 
 const util = require('util');
 const logFile = path.join(app.getPath('userData'), 'app.log');
@@ -905,6 +913,12 @@ app.on('ready', () => {
     startApp();
   }
 });
+
+ipcMain.on('stream-proof-get', event => {
+  event.returnValue = streamProof.isOn();
+});
+
+ipcMain.handle('stream-proof-set', (event, on) => streamProof.set(on));
 
 ipcMain.on('openDevTools', () => {
   openDevTools();

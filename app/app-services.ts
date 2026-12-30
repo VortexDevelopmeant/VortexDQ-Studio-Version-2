@@ -122,11 +122,14 @@ export { FriendsService } from 'services/friends';
 export { StreamFixerService } from 'services/stream-fixer';
 export { AiAgentsService } from 'services/ai-agents';
 export { AutoDirectorService } from 'services/auto-director';
+export { StreamProofService } from 'services/stream-proof';
+export { TikTokClipsService } from 'services/tiktok-clips';
 export { ChatToolsService } from 'services/chat-tools';
 export { HighlightsService } from 'services/highlights';
 export { SpeechService } from 'services/speech';
 export { SubtitlesService } from 'services/subtitles';
 export { VideoEditorService } from 'services/video-editor';
+export { MediaLibraryService } from 'services/media-library';
 export { LiveCamerasService } from 'services/live-cameras';
 export { DualOutputService } from 'services/dual-output';
 export { VisionService } from 'services/vision';
@@ -212,11 +215,14 @@ import { FriendsService } from 'services/friends';
 import { StreamFixerService } from 'services/stream-fixer';
 import { AiAgentsService } from 'services/ai-agents';
 import { AutoDirectorService } from 'services/auto-director';
+import { StreamProofService } from 'services/stream-proof';
+import { TikTokClipsService } from 'services/tiktok-clips';
 import { ChatToolsService } from 'services/chat-tools';
 import { HighlightsService } from 'services/highlights';
 import { SpeechService } from 'services/speech';
 import { SubtitlesService } from 'services/subtitles';
 import { VideoEditorService } from 'services/video-editor';
+import { MediaLibraryService } from 'services/media-library';
 import { LiveCamerasService } from 'services/live-cameras';
 import { PlatformAuthService } from 'services/platform-auth';
 import { StreamAlertsService } from 'services/stream-alerts';
@@ -326,11 +332,14 @@ export const AppServices = {
   StreamFixerService,
   AiAgentsService,
   AutoDirectorService,
+  StreamProofService,
+  TikTokClipsService,
   ChatToolsService,
   HighlightsService,
   SpeechService,
   SubtitlesService,
   VideoEditorService,
+  MediaLibraryService,
   LiveCamerasService,
   HardwareService,
   NavMenuService,

@@ -7,23 +7,28 @@ import React, { useEffect, useState } from 'react';
 import { $t } from 'services/i18n';
 import { LANGUAGES, SPOKEN_ONLY } from 'services/speech/languages';
 import type { ICaptionSettings, IProjectInfo } from 'services/video-editor';
-import { changeClip, IArea, IClip, IMedia, outputSize, TFit } from 'services/video-editor/project';
-import { AreaPicker, fits, Row } from './Properties';
+import { MAX_CAMERAS } from 'services/video-editor/picture';
+import { ICredits } from 'services/video-editor/credits';
+import { changeClip, IClip, IMedia, outputSize, TFit } from 'services/video-editor/project';
+import { CameraSettings } from './Cameras';
+import { TikTokDialog } from './TikTok';
+import { CreditsFields } from './Media';
+import { fits, Row } from './Properties';
 import { useEditor } from './useEditor';
 
 const CAPTIONS = 'VortexdqStudioCaptionSettings';
 
-interface IDialog {
+export interface IDialog {
   onClose: () => void;
 }
 
-const VIDEOS = () => ({
+export const VIDEOS = () => ({
   name: $t('Videos'),
   extensions: ['mp4', 'mkv', 'mov', 'webm', 'flv', 'ts', 'm4v', 'avi'],
 });
 
 export async function chooseFiles() {
-  const pictures = ['png', 'jpg', 'jpeg', 'webp'];
+  const pictures = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'apng'];
   const sounds = ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac', 'opus'];
   const all = [...VIDEOS().extensions, ...pictures, ...sounds];
   const { filePaths } = await remote.dialog.showOpenDialog(remote.getCurrentWindow(), {
@@ -33,18 +38,45 @@ export async function chooseFiles() {
   return filePaths;
 }
 
-function showDone(file: string) {
-  Modal.success({
-    title: $t('Your video is ready'),
-    content: file,
-    okText: $t('Show in folder'),
-    okCancel: true,
-    cancelText: $t('Close'),
-    onOk: () => remote.shell.showItemInFolder(file),
-  });
+/** What to do with videos that were just made */
+export function DoneDialog(p: IDialog & { files: string[] }) {
+  const [sending, setSending] = useState('');
+  if (sending) return <TikTokDialog file={sending} onClose={() => setSending('')} />;
+
+  return (
+    <Modal
+      visible
+      title={p.files.length > 1 ? $t('Your videos are ready') : $t('Your video is ready')}
+      footer={<Button onClick={p.onClose}>{$t('Close')}</Button>}
+      onCancel={p.onClose}
+    >
+      <List
+        dataSource={p.files}
+        renderItem={file => (
+          <List.Item
+            actions={[
+              <Button key="folder" onClick={() => remote.shell.showItemInFolder(file)}>
+                {$t('Show in folder')}
+              </Button>,
+              <Button
+                key="tiktok"
+                type="primary"
+                onClick={() => setSending(file)}
+                data-name="editor-send-tiktok"
+              >
+                {$t('Send to TikTok')}
+              </Button>,
+            ]}
+          >
+            <span title={file}>{path.basename(file)}</span>
+          </List.Item>
+        )}
+      />
+    </Modal>
+  );
 }
 
-export function ExportDialog(p: IDialog) {
+export function ExportDialog(p: IDialog & { onDone: (files: string[]) => void }) {
   const editor = useEditor();
   const { project } = editor;
   const highest = Math.max(30, ...project.clips.map(({ media }) => media.fps));
@@ -65,7 +97,7 @@ export function ExportDialog(p: IDialog) {
     editor.player?.pause();
     try {
       const settings = { quality, fps, file: filePath };
-      showDone(await Services.VideoEditorService.actions.return.exportVideo(project, settings));
+      p.onDone([await Services.VideoEditorService.actions.return.exportVideo(project, settings)]);
     } catch (e: unknown) {
       message.error((e as Error).message, 8);
     }
@@ -216,13 +248,18 @@ export function CaptionsDialog(p: IDialog & { clips: IClip[] }) {
   );
 }
 
-export function VerticalDialog(p: IDialog & { file: string }) {
+export function VerticalDialog(p: IDialog & { file: string; onDone: (files: string[]) => void }) {
   const [file, setFile] = useState(p.file);
   const [media, setMedia] = useState<IMedia | null>(null);
   const [count, setCount] = useState(3);
   const [seconds, setSeconds] = useState(30);
   const [fit, setFit] = useState<TFit>('blur');
-  const [camera, setCamera] = useState<IArea>({ x: 0, y: 0, width: 0.25, height: 0.25 });
+  const [isAutomatic, setIsAutomatic] = useState(true);
+  const [places, setPlaces] = useState<Pick<IClip, 'cameras' | 'cameraSize' | 'camerasBelow'>>({
+    cameras: [],
+    cameraSize: 0,
+    camerasBelow: false,
+  });
   const [hasCaptions, setHasCaptions] = useState(true);
   const [settings, setSettings] = useState(readCaptionSettings);
 
@@ -253,10 +290,11 @@ export function VerticalDialog(p: IDialog & { file: string }) {
         count,
         seconds,
         fit,
-        camera,
+        ...places,
+        cameras: isAutomatic ? 'auto' : places.cameras,
         captions: hasCaptions ? settings : null,
       });
-      if (made.length) showDone(made[0]);
+      if (made.length) p.onDone(made);
     } catch (e: unknown) {
       message.error((e as Error).message, 8);
     }
@@ -267,7 +305,9 @@ export function VerticalDialog(p: IDialog & { file: string }) {
       visible
       title={$t('Make vertical clips')}
       okText={$t('Start')}
-      okButtonProps={{ disabled: !media }}
+      okButtonProps={{
+        disabled: !media || (fit === 'camera' && !isAutomatic && !places.cameras.length),
+      }}
       cancelText={$t('Cancel')}
       onOk={start}
       onCancel={p.onClose}
@@ -301,7 +341,28 @@ export function VerticalDialog(p: IDialog & { file: string }) {
         <Select value={fit} options={fits()} onChange={(value: TFit) => setFit(value)} />
       </Row>
       {fit === 'camera' && media && (
-        <AreaPicker media={media} value={camera} onChange={setCamera} />
+        <>
+          <Row label={$t('Find the cameras automatically')}>
+            <Switch
+              checked={isAutomatic}
+              onChange={setIsAutomatic}
+              data-name="editor-auto-cameras"
+            />
+          </Row>
+          {isAutomatic ? (
+            <p>
+              {$t(
+                'Studio looks for everybody who is on camera in each clip, up to %{max} people, and puts them above the game.',
+                { max: MAX_CAMERAS },
+              )}
+            </p>
+          ) : (
+            <CameraSettings
+              clip={{ media, ...places }}
+              onChange={patch => setPlaces(old => ({ ...old, ...patch }))}
+            />
+          )}
+        </>
       )}
       <Row label={$t('Write captions')}>
         <Switch checked={hasCaptions} onChange={setHasCaptions} />
@@ -370,6 +431,60 @@ export function ProjectsDialog(p: IDialog) {
           </List.Item>
         )}
       />
+    </Modal>
+  );
+}
+
+const CREDITS: ICredits = {
+  text: '',
+  isRolling: true,
+  color: '#ffffff',
+  accent: '#2ff59f',
+  background: '#000000',
+};
+
+export function CreditsDialog(p: IDialog) {
+  const editor = useEditor();
+  const [credits, setCredits] = useState<ICredits>({
+    ...CREDITS,
+    text: [
+      `# ${editor.project.name}`,
+      '',
+      `${$t('Edited by')}: `,
+      `${$t('With')}: `,
+      '',
+      `# ${$t('Thanks for watching')}`,
+    ].join('\n'),
+  });
+
+  // Free pictures and sounds often want to be named
+  useEffect(() => {
+    const { clips, layers, sounds } = editor.project;
+    const files = [...clips, ...layers, ...sounds].map(({ media }) => media.path);
+    Services.MediaLibraryService.actions.return
+      .getCredits(files)
+      .then(found => {
+        if (!found.length) return;
+        const added = ['', `# ${$t('Pictures and sounds')}`, ...found].join('\n');
+        setCredits(old => ({ ...old, text: `${old.text}\n${added}` }));
+      })
+      .catch(() => {});
+  }, []);
+
+  return (
+    <Modal
+      visible
+      title={$t('End titles')}
+      okText={$t('Add')}
+      okButtonProps={{ disabled: !credits.text.trim() }}
+      cancelText={$t('Cancel')}
+      onOk={() => {
+        editor.addCredits(credits);
+        p.onClose();
+      }}
+      onCancel={p.onClose}
+    >
+      <CreditsFields value={credits} onChange={setCredits} />
     </Modal>
   );
 }

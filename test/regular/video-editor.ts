@@ -112,13 +112,19 @@ test('pictures stay in shape and inside the screen', t => {
   t.deepEqual([whole.x, whole.y, whole.width, whole.height], [0, 656, 1080, 608]);
   t.is(pieces(clip('a', { fit: 'blur' }), 1080, 1920).length, 2);
   t.is(pieces(clip('a', { fit: 'blur' }), 1920, 1080).length, 1);
-  const camera = { x: 0.7, y: 0.6, width: 0.3, height: 0.4 };
+  const cameras = [
+    { x: 0.7, y: 0.6, width: 0.3, height: 0.4 },
+    { x: 0, y: 0, width: 0.2, height: 0.2, face: { x: 0.02, y: 0.1 } },
+    { x: 0.8, y: 0, width: 0.2, height: 0.25 },
+  ];
   ['fill', 'camera'].forEach(fit => {
-    pieces(clip('a', { camera, fit: fit as IClip['fit'], focus: 1 }), 1080, 1920).forEach(piece => {
-      const { x, y, width, height } = piece.from;
-      t.true(x >= 0 && y >= 0 && x + width < 1.0001 && y + height < 1.0001);
-      t.true(Math.abs((width * 1920) / (height * 1080) - piece.width / piece.height) < 0.01);
-    });
+    pieces(clip('a', { cameras, fit: fit as IClip['fit'], focus: 1 }), 1080, 1920).forEach(
+      piece => {
+        const { x, y, width, height } = piece.from;
+        t.true(x >= 0 && y >= 0 && x + width < 1.0001 && y + height < 1.0001);
+        t.true(Math.abs((width * 1920) / (height * 1080) - piece.width / piece.height) < 0.01);
+      },
+    );
   });
 });
 
@@ -243,7 +249,11 @@ test('muted tracks are not in the finished video', t => {
 /* ---------- parts of Kdenlive and Natron ---------- */
 
 const key = (time: number, x: number): IMoveKey => ({ ...CENTERED, time, x });
-const prepared = { baked: new Map<string, string>(), masks: new Map<string, string>() };
+const prepared = {
+  baked: new Map<string, string>(),
+  masks: new Map<string, string>(),
+  parts: new Map(),
+};
 
 test('moves smoothly through the points, and never past them', t => {
   const keys = [key(0, 0), key(1, 1), key(2, 1), key(3, 0.5)];
@@ -398,6 +408,7 @@ test('puts prepared pictures, wipes and layers in the finished video', t => {
       ['m', 'm.mkv'],
     ]),
     masks: new Map([['b', 'b.gray']]),
+    parts: new Map(),
   };
   const { graph, args } = render(all, output, [], null, made);
   t.regex(graph, /maskedmerge/);

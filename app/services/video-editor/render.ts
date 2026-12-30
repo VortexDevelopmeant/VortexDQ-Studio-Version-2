@@ -1,16 +1,20 @@
-import { isWipe, WIPE_HEIGHT, WIPE_WIDTH } from './effects';
+import { isJump, isWipe, WIPE_HEIGHT, WIPE_WIDTH } from './effects';
 import { BLUR, colors, DIM, IPiece, pieces } from './picture';
 import {
   clipSeconds,
   IClip,
   IProject,
   ISound,
+  isEndless,
   IText,
+  makeSound,
   place,
   placeLayer,
   projectSeconds,
+  soundSeconds,
   TBlend,
 } from './project';
+import { speedFilters, tuneFilters, volumeFilters } from './sound';
 import { IBox, TEXT_FADE } from './text';
 
 /** Turns a project into what ffmpeg has to do */
@@ -33,6 +37,8 @@ export interface IPrepared {
   baked: Map<string, string>;
   /** How each wipe goes, by the id of the clip that comes in */
   masks: Map<string, string>;
+  /** Only the parts of clips that need it. `at` is seconds in the clip. */
+  parts: Map<string, { file: string; at: number }[]>;
 }
 
 export interface IOutput {
@@ -85,8 +91,10 @@ function colorFilters(clip: IClip) {
 
 /** Reads a part of a file */
 function clipInput(clip: IClip, output: IOutput) {
-  const { path, kind, codec } = clip.media;
+  const { path, kind, codec, loops } = clip.media;
   const length = number(clip.end - clip.start);
+  if (clip.credits) return ['-i', path];
+  if (loops) return ['-stream_loop', '-1', '-t', length, '-i', path];
   if (kind === 'image') {
     return ['-loop', '1', '-framerate', String(output.fps), '-t', length, '-i', path];
   }
@@ -109,7 +117,16 @@ function clipVideo(
   const length = clipSeconds(clip);
   const all = pieces(clip, width, height);
   const steady = clip.stabilize ? 'deshake=rx=32:ry=32:edge=mirror,' : '';
-  const timed = `[${input}:v:0]${steady}setpts=PTS/${number(clip.speed)},fps=${fps}`;
+  // End titles are one high picture that goes past
+  const rolling = `scale=${width}:-2,loop=loop=-1:size=1,setpts=N/${fps}/TB,crop=${width}:${height}:0:'(ih-oh)*min(1,t/${number(
+    length,
+  )})',trim=duration=${number(length)}`;
+  // What can be seen through is black, like in the preview
+  const isTransparent = isEndless(clip.media) && !/\.jpe?g$/i.test(clip.media.path);
+  const solid = isTransparent && format === 'yuv420p' ? 'format=gbrap,premultiply=inplace=1,' : '';
+  const timed = clip.credits
+    ? `[${input}:v:0]format=gbrp,${rolling},fps=${fps}`
+    : `[${input}:v:0]${solid}${steady}setpts=PTS/${number(clip.speed)},fps=${fps}`;
   const [first] = all;
   const isFull = all.length === 1 && first.width === width && first.height === height;
   const graph: string[] = [];
@@ -185,15 +202,6 @@ const BLENDS: Record<TBlend, string> = {
   multiply: 'multiply',
 };
 
-function speedFilters(speed: number) {
-  // One filter does not go below a half
-  if (speed >= 0.5) return speed === 1 ? '' : `,atempo=${number(speed)}`;
-  return `,atempo=0.5,atempo=${number(speed * 2)}`;
-}
-
-// Steady noise, rumble and then the differences between quiet and loud voices
-const CLEAN = ',highpass=f=80,afftdn=nr=18:nf=-40:tn=1,dynaudnorm=f=250:g=15:m=8:p=0.9';
-
 const AUDIO = 'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo';
 
 /** All audio tracks of one clip, mixed at their own volume */
@@ -214,25 +222,46 @@ function clipAudio(clip: IClip, input: number, name: string): string[] {
   // Without a short fade there is a click at every cut
   return [
     ...tracks,
-    `${mix}amix=inputs=${heard.length}:normalize=0${clip.cleanSound ? CLEAN : ''}${speedFilters(
-      clip.speed,
-    )},apad,atrim=duration=${length},afade=t=in:d=0.01,afade=t=out:st=${number(
+    `${mix}${[
+      `amix=inputs=${heard.length}:normalize=0`,
+      ...tuneFilters(clip.tune),
+      ...speedFilters(clip.speed),
+    ].join()},apad,atrim=duration=${length},afade=t=in:d=0.01,afade=t=out:st=${number(
       Math.max(0, clipSeconds(clip) - 0.01),
     )}:d=0.01,asetpts=N/SR/TB[${name}]`,
   ];
 }
 
-function soundFilters(sound: Omit<ISound, 'id'>, input: number, name: string) {
-  const length = sound.end - sound.start;
-  const fade = Math.min(1.5, length / 2);
-  const fades = sound.fade
-    ? `,afade=t=in:d=${number(fade)},afade=t=out:st=${number(length - fade)}:d=${number(fade)}`
-    : '';
-  const delay = Math.round(sound.at * 1000);
-  return `[${input}:a:0]aresample=48000:async=1:first_pts=0,${AUDIO},volume=${number(
-    sound.volume,
-  )},atrim=duration=${number(length)}${fades},adelay=${delay}:all=1[${name}]`;
+function soundFilters(sound: ISound, input: number, name: string) {
+  const { track, start, speed, volume, volumeKeys, tune, fadeIn, fadeOut, at } = sound;
+  const length = soundSeconds(sound);
+  const [first, last] = [fadeIn, fadeOut].map(seconds => Math.min(seconds, length / 2));
+  return `[${input}:a:${track}]${[
+    'aresample=48000:async=1:first_pts=0',
+    AUDIO,
+    ...tuneFilters(tune),
+    ...speedFilters(speed),
+    ...volumeFilters(volume, volumeKeys, start, speed),
+    `atrim=duration=${number(length)}`,
+    ...(first ? [`afade=t=in:d=${number(first)}`] : []),
+    ...(last ? [`afade=t=out:st=${number(length - last)}:d=${number(last)}`] : []),
+    `adelay=${Math.round(at * 1000)}:all=1`,
+  ].join()}[${name}]`;
 }
+
+/** The sound of one track with its settings, to hear it before the video is made */
+export const tunedArgs = (sound: ISound, gain: number, file: string) => [
+  ...['-ss', number(sound.start), '-t', number(sound.end - sound.start), '-i', sound.media.path],
+  ...['-map', `0:a:${sound.track}`, '-vn', '-af'],
+  [
+    'aresample=48000:async=1:first_pts=0',
+    AUDIO,
+    ...tuneFilters(sound.tune),
+    `volume=${number(gain)}`,
+    'alimiter=limit=0.97:level=0',
+  ].join(),
+  ...['-c:a', 'aac', '-b:a', '192k', file],
+];
 
 /**
  * @returns the arguments, and the filters. Those go in a file of their own, because Windows does
@@ -243,7 +272,7 @@ export function render(
   output: IOutput,
   texts: IDrawnText[],
   drawnCaptions: IDrawnCaptions | null,
-  { baked, masks }: IPrepared,
+  { baked, masks, parts }: IPrepared,
 ) {
   const placed = place(project.clips);
   const inputs: string[] = [];
@@ -267,7 +296,16 @@ export function render(
     }
     const isHeard = clip.volumes.some(volume => volume > 0);
     const input = !file || isHeard ? addInput(...clipInput(clip, output)) : -1;
-    if (!file) graph.push(...clipVideo(clip, input, output, `v${i}`));
+    const pieces = parts.get(clip.id) ?? [];
+    if (!file) graph.push(...clipVideo(clip, input, output, pieces.length ? `j${i}x0` : `v${i}`));
+    pieces.forEach((piece, k) => {
+      const next = k === pieces.length - 1 ? `v${i}` : `j${i}x${k + 1}`;
+      graph.push(
+        `[${addInput('-i', piece.file)}:v]format=yuv420p,setsar=1,fps=${fps},` +
+          `setpts=PTS+${number(piece.at)}/TB[j${i}y${k}]`,
+        `[j${i}x${k}][j${i}y${k}]overlay=0:0:eof_action=pass,fps=${fps},settb=1/${fps}[${next}]`,
+      );
+    });
     graph.push(...clipAudio(clip, input, `a${i}`));
   });
 
@@ -295,6 +333,15 @@ export function render(
         `[${mask}:v]scale=${width}:${height}:flags=bilinear,setsar=1,format=gbrp[k${i}m]`,
         `[k${i}f][k${i}g][k${i}m]maskedmerge,${toVideo()},fps=${fps},setsar=1[k${i}n]`,
         `[k${i}e][k${i}n][k${i}h]concat=n=3:v=1:a=0,fps=${fps},settb=1/${fps}[x${i}]`,
+        soundsMixed,
+      );
+    } else if (overlap > 0 && isJump(clip.transition)) {
+      // Each clip has its own half of the time
+      const again = 'setpts=PTS-STARTPTS';
+      graph.push(
+        `[${video}]trim=end=${number(from + overlap / 2)},${again}[k${i}a]`,
+        `[${nextVideo}]trim=start=${number(overlap / 2)},${again}[k${i}b]`,
+        `[k${i}a][k${i}b]concat=n=2:v=1:a=0,fps=${fps},settb=1/${fps}[x${i}]`,
         soundsMixed,
       );
     } else if (overlap > 0) {
@@ -371,7 +418,10 @@ export function render(
     ...project.sounds,
     ...project.layers
       .filter(({ media, volume }) => media.audioTracks && volume > 0)
-      .map(layer => ({ ...layer, fade: false })),
+      .map(({ id, media, at, start, end, volume }) => ({
+        ...makeSound(id, media, at),
+        ...{ start, end, volume },
+      })),
   ];
   if (sounds.length) {
     const names = sounds.map((sound, i) => {

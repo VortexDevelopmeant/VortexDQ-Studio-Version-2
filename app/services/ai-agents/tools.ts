@@ -15,10 +15,12 @@ import { VideoSettingsService } from 'services/settings-v2/video';
 import { SourceFiltersService, TSourceFilterType } from 'services/source-filters';
 import { Source, SourcesService, TSourceType } from 'services/sources';
 import { StreamAlertsService } from 'services/stream-alerts';
+import { StreamProofService } from 'services/stream-proof';
 import { StreamingService } from 'services/streaming';
 import { SubtitlesService } from 'services/subtitles';
 import { VideoEditorService } from 'services/video-editor';
-import { EFFECTS } from 'services/video-editor/effects';
+import { EFFECTS, JUMPS } from 'services/video-editor/effects';
+import { TUNES } from 'services/video-editor/sound';
 import * as obs from '../../../obs-api';
 import type { ITool, IToolImage } from './protocol';
 
@@ -51,6 +53,7 @@ export class AgentTools {
   @Inject() private liveCamerasService: LiveCamerasService;
   @Inject() private autoDirectorService: AutoDirectorService;
   @Inject() private streamAlertsService: StreamAlertsService;
+  @Inject() private streamProofService: StreamProofService;
   @Inject() private subtitlesService: SubtitlesService;
   @Inject() private videoEditorService: VideoEditorService;
   @Inject() private videoSettingsService: VideoSettingsService;
@@ -423,6 +426,14 @@ export class AgentTools {
       },
     },
     {
+      name: 'set_stream_proof',
+      description:
+        "Hides Studio's own windows from screen shares, recordings and other programs, or shows them again. The user keeps seeing them.",
+      args: { on: { type: 'boolean' } },
+      required: ['on'],
+      run: ({ on }) => this.streamProofService.setEnabled(on === true),
+    },
+    {
       name: 'set_subtitles',
       description:
         'Live subtitles of what the streamer says. The first time, it downloads a model.',
@@ -451,9 +462,11 @@ export class AgentTools {
       args: {
         clips: {
           type: 'array',
-          description: `In order: { file, start, end, look, fit, transition, stabilize, cleanSound, effectNames }. Times in seconds. Effects: ${Object.keys(
+          description: `In order: { file, start, end, look, fit, transition, stabilize, sound, effectNames }. Times in seconds. Effects: ${Object.keys(
             EFFECTS,
-          ).join(', ')}`,
+          ).join(', ')}. Sound: ${Object.keys(TUNES).join(', ')}. Transitions: fade, ${JUMPS.join(
+            ', ',
+          )}. fit "camera" puts the webcams above the game`,
         },
         output: { type: 'string', description: 'Full path of the .mp4 to make' },
         shape: { type: 'string', description: '16:9, 9:16, 1:1 or 4:5. Default: 16:9' },
@@ -464,6 +477,10 @@ export class AgentTools {
         captions: {
           type: 'string',
           description: 'Language code to write captions in, or "spoken" for the spoken language',
+        },
+        credits: {
+          type: 'string',
+          description: 'End titles, one line each: "# Heading", "Role: Name" or a name',
         },
       },
       required: ['clips', 'output'],
@@ -478,14 +495,18 @@ export class AgentTools {
         count: { type: 'number', description: 'How many, 1 to 10' },
         seconds: { type: 'number', description: 'Length of each, 5 to 90' },
         captions: { type: 'boolean' },
+        cameras: {
+          type: 'boolean',
+          description: 'Finds the webcams in the recording and puts them above the game',
+        },
       },
       required: ['file'],
-      run: ({ file, count, seconds, captions }) =>
+      run: ({ file, count, seconds, captions, cameras }) =>
         this.videoEditorService.makeVertical(file, {
           count: Math.min(10, Math.max(1, Math.round(count ?? 3))),
           seconds: Math.min(90, Math.max(5, seconds ?? 30)),
-          fit: 'blur',
-          camera: { x: 0, y: 0, width: 0.25, height: 0.25 },
+          fit: cameras ? 'camera' : 'blur',
+          cameras: 'auto',
           captions: captions ? { spoken: 'auto', shown: '', quality: 'fast' } : null,
         }),
     },

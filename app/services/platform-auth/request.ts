@@ -1,7 +1,7 @@
-import https from 'https';
+import * as https from 'https';
 
 export class PlatformAuthError extends Error {
-  constructor(message: string, public status = 0) {
+  constructor(message: string, public status = 0, public code = '') {
     super(message);
     this.name = 'PlatformAuthError';
   }
@@ -9,15 +9,15 @@ export class PlatformAuthError extends Error {
 
 interface IJsonRequest {
   method?: string;
-  headers?: Dictionary<string>;
-  form?: Dictionary<string>;
+  headers?: Record<string, string>;
+  form?: Record<string, string>;
   json?: object;
 }
 
 /** Goes through Node, because these addresses do not accept requests from web pages */
 export function requestJson<T>(url: string, options: IJsonRequest): Promise<T> {
   let body: string | undefined;
-  const headers: Dictionary<string> = { Accept: 'application/json', ...options.headers };
+  const headers: Record<string, string> = { Accept: 'application/json', ...options.headers };
   if (options.form) {
     body = new URLSearchParams(options.form).toString();
     headers['Content-Type'] = 'application/x-www-form-urlencoded';
@@ -46,7 +46,8 @@ export function requestJson<T>(url: string, options: IJsonRequest): Promise<T> {
         } else {
           // The answer can name the reason, but never holds a token when the request failed
           const reason = result?.message || result?.error_description || result?.error?.message;
-          reject(new PlatformAuthError(reason || `Status ${res.statusCode}`, res.statusCode));
+          const code = typeof result?.error?.code === 'string' ? result.error.code : '';
+          reject(new PlatformAuthError(reason || `Status ${res.statusCode}`, res.statusCode, code));
         }
       });
     });

@@ -14,6 +14,7 @@ import { ESettingsCategory } from 'services/settings';
 import { $i } from 'services/utils';
 import { VORTEXDQ_SITE } from 'util/vortexdq-api';
 import { useVuex } from '../hooks';
+import { useRealmObject } from '../hooks/realm';
 import { Services } from '../service-provider';
 import ProfileMenu from './ProfileMenu';
 import styles from './ToolsNav.m.less';
@@ -43,9 +44,11 @@ export function useToolsNav() {
     LiveCamerasService,
     AutoDirectorService,
     AiAgentsService,
+    StreamProofService,
   } = Services;
 
   const { signedIn, name } = useVortexdqAccount();
+  const streamProof = useRealmObject(StreamProofService.state).enabled;
   const { dualOutputMode, studioMode, updateStyleBlockers, isRecording } = useVuex(
     () => ({
       dualOutputMode: Services.DualOutputService.views.dualOutputMode,
@@ -220,6 +223,36 @@ export function useToolsNav() {
           type="switch"
           isRecording={isRecording}
           tooltipDisabled
+        />
+      </MenuItem>
+
+      <MenuItem
+        title={
+          streamProof
+            ? '' // It would be seen in screen shares, see `util/hide-tips`
+            : $t(
+                'Hide Studio from screen shares, recordings and other programs. You keep seeing it.',
+              )
+        }
+        wrapperClassName={styles.toolsNav}
+        icon={
+          <i
+            className={cx('fas fa-eye-slash', streamProof && styles.toggleActive)}
+            onClick={() => StreamProofService.actions.setEnabled(!streamProof)}
+          />
+        }
+        data-testid="nav-stream-proof"
+      >
+        <SwitchInput
+          value={streamProof}
+          onChange={(on: boolean) => StreamProofService.actions.setEnabled(on)}
+          name="stream-proof-toggle"
+          label={$t('Stream Proof')}
+          layout="horizontal"
+          labelAlign="left"
+          nomargin
+          skipWrapperAttrs
+          className={cx(styles.toggle, streamProof && styles.toggleActive)}
         />
       </MenuItem>
 

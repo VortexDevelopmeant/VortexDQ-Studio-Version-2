@@ -38,6 +38,8 @@ import { UsageStatisticsService } from 'services/usage-statistics';
 import * as remote from '@electron/remote';
 import { RealmService } from 'app-services';
 import { DiagnosticsService } from 'services/diagnostics';
+import { StreamProofService } from 'services/stream-proof';
+import { hideTips } from 'util/hide-tips';
 
 // // TODO: commented until we remove slap library
 // // For React Windows
@@ -397,6 +399,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       return h(OneOffWindow);
     },
   });
+
+  if (!Utils.isWorkerWindow()) {
+    hideTips(document, () => getResource<StreamProofService>('StreamProofService').state.enabled);
+  }
 
   // allow to refresh the window by pressing `F5` in the DevMode
   if (Utils.isDevMode()) {

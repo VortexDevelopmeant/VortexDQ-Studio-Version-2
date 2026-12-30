@@ -1,6 +1,7 @@
 import { Button, message, Select, Tooltip } from 'antd';
 import React, { useEffect, useState } from 'react';
 import { $t } from 'services/i18n';
+import { IAnimation, isMoving, TLoop, TWay } from 'services/video-editor/animation';
 import {
   changePlacement,
   IMoveKey,
@@ -12,8 +13,10 @@ import {
   EFFECTS,
   FILM_LOOKS,
   IEffect,
+  JUMPS,
   makeEffect,
   TEffectKind,
+  TJump,
   TWipe,
   WIPES,
 } from 'services/video-editor/effects';
@@ -48,6 +51,38 @@ export function wipeOptions() {
   return WIPES.map(value => ({ value, label: names[value] }));
 }
 
+/** Everything a clip can come in with, the kind of transition as a heading */
+export function transitionOptions() {
+  const jumps: Record<TJump, string> = {
+    'whip-left': $t('Whip to the left'),
+    'whip-right': $t('Whip to the right'),
+    'whip-up': $t('Whip up'),
+    'whip-down': $t('Whip down'),
+    'punch-in': $t('Fly in'),
+    'punch-out': $t('Fly out'),
+    twirl: $t('Twirl'),
+    'jump-glitch': $t('Glitch'),
+    'jump-flash': $t('Flash'),
+    'jump-blur': $t('Blur'),
+    'jump-pixels': $t('Pixels'),
+    'jump-shake': $t('Shake'),
+  };
+  return [
+    {
+      label: $t('Simple'),
+      options: [
+        { value: 'none', label: $t('Cut') },
+        { value: 'fade', label: $t('Dissolve') },
+        { value: 'fadeblack', label: $t('Through black') },
+        { value: 'slideleft', label: $t('Slide') },
+        { value: 'wipeleft', label: $t('Wipe') },
+      ],
+    },
+    { label: $t('Fast'), options: JUMPS.map(value => ({ value, label: jumps[value] })) },
+    { label: $t('Shapes'), options: wipeOptions() },
+  ];
+}
+
 const effectNames = (): Record<TEffectKind, string> => ({
   greenscreen: $t('Green screen'),
   film: $t('Film colors'),
@@ -60,6 +95,14 @@ const effectNames = (): Record<TEffectKind, string> => ({
   vignette: $t('Dark corners'),
   grain: $t('Film grain'),
   oldfilm: $t('Old film'),
+  glitch: $t('Glitch'),
+  tape: $t('Video tape'),
+  pixels: $t('Pixels'),
+  neon: $t('Neon lines'),
+  mirror: $t('Mirror'),
+  soft: $t('Blur'),
+  sharp: $t('Sharper'),
+  beat: $t('Zoom to the beat'),
 });
 
 const settingNames = (): Record<string, string> => ({
@@ -220,7 +263,7 @@ function EffectSetting(p: {
 }
 
 /** The time of the playhead, for what has to change with it */
-function useTime() {
+export function useTime() {
   const editor = useEditor();
   const [time, setTime] = useState(editor.time);
   useEffect(() => {
@@ -302,6 +345,75 @@ export function MoveSettings(p: {
       </div>
       {keys.length > 0 && (
         <Button onClick={() => p.onChange([])}>{$t('Back to the middle')}</Button>
+      )}
+    </>
+  );
+}
+
+/** Ready made movement, without setting points */
+export function AnimationSettings(p: {
+  value: IAnimation;
+  onChange: (animation: IAnimation, name?: string) => void;
+}) {
+  const { value, onChange } = p;
+  const ways: Record<TWay, string> = {
+    none: $t('None'),
+    fade: $t('Fade'),
+    pop: $t('Pop'),
+    bounce: $t('Bounce'),
+    zoom: $t('Zoom'),
+    spin: $t('Spin'),
+    left: $t('Left side'),
+    right: $t('Right side'),
+    up: $t('Top'),
+    down: $t('Bottom'),
+  };
+  const loops: Record<TLoop, string> = {
+    none: $t('None'),
+    float: $t('Float'),
+    pulse: $t('Pulse'),
+    swing: $t('Swing'),
+    shake: $t('Shake'),
+    jump: $t('Jump'),
+    turn: $t('Turn around'),
+  };
+  const options = (names: Record<string, string>) =>
+    Object.entries(names).map(([key, label]) => ({ label, value: key }));
+
+  return (
+    <>
+      <Row label={$t('Appears')}>
+        <Select
+          value={value.enter}
+          data-name="editor-enter"
+          options={options(ways)}
+          onChange={(enter: TWay) => onChange({ ...value, enter })}
+        />
+      </Row>
+      <Row label={$t('Leaves')}>
+        <Select
+          value={value.leave}
+          options={options(ways)}
+          onChange={(leave: TWay) => onChange({ ...value, leave })}
+        />
+      </Row>
+      <Row label={$t('In between')}>
+        <Select
+          value={value.loop}
+          options={options(loops)}
+          onChange={(loop: TLoop) => onChange({ ...value, loop })}
+        />
+      </Row>
+      {isMoving({ ...value, loop: 'none' }) && (
+        <Range
+          label={$t('How long it takes')}
+          value={value.seconds}
+          min={0.1}
+          max={3}
+          step={0.1}
+          text={seconds => `${seconds.toFixed(1)} s`}
+          onChange={seconds => onChange({ ...value, seconds }, 'animation')}
+        />
       )}
     </>
   );

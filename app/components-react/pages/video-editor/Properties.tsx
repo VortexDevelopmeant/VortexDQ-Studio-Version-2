@@ -1,17 +1,13 @@
 import { Button, Input, message, Select, Slider, Switch } from 'antd';
-import { Services } from 'components-react/service-provider';
-import React, { PointerEvent, ReactNode, useEffect, useRef, useState } from 'react';
+import React, { ReactNode, useEffect, useRef, useState } from 'react';
 import { $t } from 'services/i18n';
 import { IMoment } from 'services/video-editor/moments';
 import {
   changeClip,
   changeLayer,
-  IArea,
   IClip,
   ILayer,
-  IMedia,
   IProject,
-  ISound,
   IText,
   liftClip,
   place,
@@ -25,8 +21,10 @@ import {
 } from 'services/video-editor/project';
 import { cutOut } from 'services/video-editor/tools';
 import uuid from 'uuid/v4';
-import { EffectSettings, MoveSettings, wipeOptions } from './Effects';
-import { fileUrl } from './player';
+import { CameraSettings } from './Cameras';
+import { AnimationSettings, EffectSettings, MoveSettings, transitionOptions } from './Effects';
+import { CreditsFields } from './Media';
+import { SoundProperties, TuneSettings } from './Sound';
 import { useEditor } from './useEditor';
 import styles from './VideoEditor.m.less';
 
@@ -69,7 +67,7 @@ export const fits = (): { value: TFit; label: string }[] => [
   { value: 'fit', label: $t('Whole picture') },
   { value: 'blur', label: $t('Whole picture, blurred behind') },
   { value: 'fill', label: $t('Fill the screen') },
-  { value: 'camera', label: $t('Camera above the game') },
+  { value: 'camera', label: $t('Cameras above the game') },
 ];
 
 export default function Properties(p: { onCaptions: () => void }) {
@@ -98,13 +96,51 @@ function ClipProperties(p: { clip: IClip; isFirst: boolean; onCaptions: () => vo
     editor.change(project => changeClip(project, clip.id, patch), name && `${clip.id} ${name}`);
   }
 
+  const isHeard = clip.volumes.some(volume => volume > 0);
+
+  /** The detached sound goes, or it would be heard twice */
+  function attach() {
+    editor.change(project =>
+      changeClip(
+        { ...project, sounds: project.sounds.filter(({ link }) => link !== clip.id) },
+        clip.id,
+        { volumes: clip.volumes.map(() => 1) },
+      ),
+    );
+  }
+
   return (
     <>
+      {clip.credits && (
+        <>
+          <h3>{$t('End titles')}</h3>
+          <CreditsFields
+            value={clip.credits}
+            onChange={credits => update({ credits }, 'credits')}
+          />
+          <Range
+            label={$t('Length')}
+            value={clip.end - clip.start}
+            min={3}
+            max={180}
+            step={1}
+            text={value => `${Math.round(value)} s`}
+            onChange={value => update({ end: clip.start + value }, 'length')}
+          />
+        </>
+      )}
       <h3>{$t('Picture')}</h3>
-      <Row label={$t('Size')}>
-        <Select value={clip.fit} options={fits()} onChange={(fit: TFit) => update({ fit })} />
-      </Row>
-      {['fill', 'camera'].includes(clip.fit) && (
+      {!clip.credits && (
+        <Row label={$t('Size')}>
+          <Select
+            value={clip.fit}
+            data-name="editor-fit"
+            options={fits()}
+            onChange={(fit: TFit) => update({ fit })}
+          />
+        </Row>
+      )}
+      {!clip.credits && ['fill', 'camera'].includes(clip.fit) && (
         <Range
           label={$t('Position')}
           value={clip.focus}
@@ -113,9 +149,7 @@ function ClipProperties(p: { clip: IClip; isFirst: boolean; onCaptions: () => vo
           onChange={focus => update({ focus }, 'focus')}
         />
       )}
-      {clip.fit === 'camera' && (
-        <AreaPicker media={media} value={clip.camera} onChange={camera => update({ camera })} />
-      )}
+      {clip.fit === 'camera' && <CameraSettings clip={clip} onChange={update} />}
       <Row label={$t('Look')}>
         <Select
           value={clip.look}
@@ -169,6 +203,10 @@ function ClipProperties(p: { clip: IClip; isFirst: boolean; onCaptions: () => vo
           ]}
         />
       </Row>
+      <AnimationSettings
+        value={clip.animation}
+        onChange={(animation, name) => update({ animation }, name)}
+      />
       <MoveSettings
         item={clip}
         placed={place(editor.project.clips).find(other => other.clip === clip)}
@@ -198,14 +236,7 @@ function ClipProperties(p: { clip: IClip; isFirst: boolean; onCaptions: () => vo
             <Select
               value={clip.transition}
               onChange={(transition: TTransition) => update({ transition })}
-              options={[
-                { value: 'none', label: $t('Cut') },
-                { value: 'fade', label: $t('Dissolve') },
-                { value: 'fadeblack', label: $t('Through black') },
-                { value: 'slideleft', label: $t('Slide') },
-                { value: 'wipeleft', label: $t('Wipe') },
-                ...wipeOptions(),
-              ]}
+              options={transitionOptions()}
             />
           </Row>
           {clip.transition !== 'none' && (
@@ -225,27 +256,41 @@ function ClipProperties(p: { clip: IClip; isFirst: boolean; onCaptions: () => vo
       {!!media.audioTracks && (
         <>
           <h3>{$t('Sound')}</h3>
-          {clip.volumes.map((volume, i) => (
-            <Range
-              key={i}
-              label={
-                media.audioTracks > 1 ? $t('Track %{number}', { number: i + 1 }) : $t('Volume')
-              }
-              value={volume}
-              min={0}
-              max={2}
-              onChange={value =>
-                update({ volumes: clip.volumes.map((old, k) => (k === i ? value : old)) }, `v${i}`)
-              }
-            />
-          ))}
-          {clip.volumes.some(volume => volume > 1) && (
-            <p>{$t('Above 100% you only hear the difference in the finished video.')}</p>
+          {isHeard ? (
+            <>
+              {clip.volumes.map((volume, i) => (
+                <Range
+                  key={i}
+                  label={
+                    media.audioTracks > 1 ? $t('Track %{number}', { number: i + 1 }) : $t('Volume')
+                  }
+                  value={volume}
+                  min={0}
+                  max={4}
+                  onChange={value =>
+                    update(
+                      { volumes: clip.volumes.map((old, k) => (k === i ? value : old)) },
+                      `v${i}`,
+                    )
+                  }
+                />
+              ))}
+              <Button data-name="editor-detach" onClick={() => editor.detach(clip.id)}>
+                {$t('Detach the sound')}
+              </Button>
+              <p>{$t('A detached sound can be cut, moved and faded by itself.')}</p>
+              <TuneSettings tune={clip.tune} onChange={(tune, name) => update({ tune }, name)} />
+            </>
+          ) : (
+            <>
+              <p>
+                {editor.project.sounds.some(({ link }) => link === clip.id)
+                  ? $t('The sound is on its own line below.')
+                  : $t('The sound is off.')}
+              </p>
+              <Button onClick={attach}>{$t('Turn the sound of the video on')}</Button>
+            </>
           )}
-          <Row label={$t('Clear voices, less noise')}>
-            <Switch checked={clip.cleanSound} onChange={cleanSound => update({ cleanSound })} />
-          </Row>
-          {clip.cleanSound && <p>{$t('You hear this in the finished video, not here.')}</p>}
           <h3>{$t('Captions')}</h3>
           <Button onClick={p.onCaptions}>
             {clip.captions.length ? $t('Write captions again') : $t('Write captions')}
@@ -269,7 +314,7 @@ function ClipProperties(p: { clip: IClip; isFirst: boolean; onCaptions: () => vo
           }
         />
       )}
-      {editor.project.clips.length > 1 && clip.speed === 1 && (
+      {editor.project.clips.length > 1 && clip.speed === 1 && !clip.credits && (
         <Button onClick={() => editor.change(project => liftClip(project, clip.id))}>
           {$t('Put on top of the video')}
         </Button>
@@ -279,7 +324,7 @@ function ClipProperties(p: { clip: IClip; isFirst: boolean; onCaptions: () => vo
 }
 
 /** A button for something that takes a while, and says how it went */
-function Work(p: { label: string; action: () => Promise<string> }) {
+export function Work(p: { label: string; action: () => Promise<string> }) {
   const [isBusy, setIsBusy] = useState(false);
   const mounted = useRef(true);
   useEffect(() => () => void (mounted.current = false), []);
@@ -318,6 +363,10 @@ function LayerProperties(p: { layer: ILayer }) {
         isOpen
         onChange={(keys, name) => update({ keys }, name && `keys ${name}`)}
       />
+      <AnimationSettings
+        value={layer.animation}
+        onChange={(animation, name) => update({ animation }, name)}
+      />
       <Row label={$t('Mix with what is below')}>
         <Select
           value={layer.blend}
@@ -337,6 +386,9 @@ function LayerProperties(p: { layer: ILayer }) {
       {!!layer.media.audioTracks && (
         <>
           <h3>{$t('Sound')}</h3>
+          <Button disabled={!layer.volume} onClick={() => editor.detach(layer.id)}>
+            {$t('Detach the sound')}
+          </Button>
           <Range
             label={$t('Volume')}
             value={layer.volume}
@@ -351,7 +403,7 @@ function LayerProperties(p: { layer: ILayer }) {
   );
 }
 
-function SyncButton(p: { id: string }) {
+export function SyncButton(p: { id: string }) {
   const editor = useEditor();
   return (
     <Work
@@ -514,38 +566,11 @@ function TextProperties(p: { text: IText }) {
       <Row label={$t('Fade in and out')}>
         <Switch checked={text.fade} onChange={fade => update({ fade })} />
       </Row>
-    </>
-  );
-}
-
-function SoundProperties(p: { sound: ISound }) {
-  const { sound } = p;
-  const editor = useEditor();
-
-  function update(patch: Partial<ISound>, name = '') {
-    editor.change(
-      project => ({
-        ...project,
-        sounds: project.sounds.map(item => (item.id === sound.id ? { ...item, ...patch } : item)),
-      }),
-      name && `${sound.id} ${name}`,
-    );
-  }
-
-  return (
-    <>
-      <h3>{$t('Sound')}</h3>
-      <Range
-        label={$t('Volume')}
-        value={sound.volume}
-        min={0}
-        max={1}
-        onChange={volume => update({ volume }, 'volume')}
+      <h3>{$t('Motion')}</h3>
+      <AnimationSettings
+        value={text.animation}
+        onChange={(animation, name) => update({ animation }, name)}
       />
-      <Row label={$t('Fade in and out')}>
-        <Switch checked={sound.fade} onChange={fade => update({ fade })} />
-      </Row>
-      <SyncButton id={sound.id} />
     </>
   );
 }
@@ -617,78 +642,6 @@ function ProjectProperties(p: { project: IProject }) {
         onChange={captionY => update({ captionY }, 'captionY')}
       />
       <p>{$t('Click something on the timeline to change it.')}</p>
-    </>
-  );
-}
-
-/** The user draws a box around their camera */
-export function AreaPicker(p: { media: IMedia; value: IArea; onChange: (area: IArea) => void }) {
-  const { media, value, onChange } = p;
-  const [picture, setPicture] = useState('');
-  const [drawing, setDrawing] = useState<IArea | null>(null);
-  const box = useRef<HTMLDivElement>(null);
-  const shown = drawing ?? value;
-
-  useEffect(() => {
-    let mounted = true;
-    Services.VideoEditorService.actions.return
-      .getThumbnails(media)
-      .then(files => mounted && setPicture(files[Math.floor(files.length / 2)] ?? ''))
-      .catch(() => {});
-    return () => {
-      mounted = false;
-    };
-  }, [media.path]);
-
-  function draw(e: PointerEvent<HTMLDivElement>) {
-    if (!box.current) return;
-    const { left, top, width, height } = box.current.getBoundingClientRect();
-    const at = (x: number, y: number) => [
-      Math.min(1, Math.max(0, (x - left) / width)),
-      Math.min(1, Math.max(0, (y - top) / height)),
-    ];
-    const [x, y] = at(e.clientX, e.clientY);
-    let area: IArea | null = null;
-    const move = (event: globalThis.PointerEvent) => {
-      const [x2, y2] = at(event.clientX, event.clientY);
-      area = {
-        x: Math.min(x, x2),
-        y: Math.min(y, y2),
-        width: Math.abs(x2 - x),
-        height: Math.abs(y2 - y),
-      };
-      setDrawing(area);
-    };
-    const end = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', end);
-      setDrawing(null);
-      if (area && area.width > 0.04 && area.height > 0.04) onChange(area);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', end);
-  }
-
-  const percent = (part: number) => `${part * 100}%`;
-  return (
-    <>
-      <p>{$t('Draw a box around your camera:')}</p>
-      <div
-        className={styles.area}
-        ref={box}
-        onPointerDown={draw}
-        style={{ aspectRatio: `${media.width} / ${media.height}` }}
-      >
-        {picture && <img src={fileUrl(picture)} alt="" draggable={false} />}
-        <div
-          style={{
-            left: percent(shown.x),
-            top: percent(shown.y),
-            width: percent(shown.width),
-            height: percent(shown.height),
-          }}
-        />
-      </div>
     </>
   );
 }

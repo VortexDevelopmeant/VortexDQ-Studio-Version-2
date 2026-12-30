@@ -4,7 +4,7 @@ import zlib from 'zlib';
 import { getSharedResource } from 'util/get-shared-resource';
 import { IEffect, TWipe, WIPE_HEIGHT, WIPE_WIDTH } from './effects';
 import { IDrawing } from './picture';
-import { getEffectShader, PLACE_SHADER, VERTEX_SHADER } from './shaders';
+import { getEffectShader, JUMP_SHADER, jumpKind, PLACE_SHADER, VERTEX_SHADER } from './shaders';
 
 export type TSource = TexImageSource | { data: Uint8Array; width: number; height: number };
 
@@ -55,6 +55,12 @@ export class Graphics {
       this.drawEffect(effect, last, target, drawing.time);
       last = target.texture;
     });
+
+    if (drawing.jump) {
+      const target = this.getTarget(drawing.effects.length % 2, size.width, size.height);
+      this.drawJump(drawing.jump, last, target);
+      last = target.texture;
+    }
 
     const { placement, box, ground, wipe } = drawing;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -115,6 +121,17 @@ export class Graphics {
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_3D, this.getTable(String(effect.values.look)));
     }
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  private drawJump({ name, part }: IDrawing['jump'], picture: WebGLTexture, target: ITarget) {
+    const { gl } = this;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.frame);
+    gl.viewport(0, 0, target.width, target.height);
+    const program = this.use('jump', JUMP_SHADER, picture);
+    gl.uniform2f(gl.getUniformLocation(program, 'size'), target.width, target.height);
+    gl.uniform1f(gl.getUniformLocation(program, 'part'), part);
+    gl.uniform1i(gl.getUniformLocation(program, 'kind'), jumpKind(name));
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 

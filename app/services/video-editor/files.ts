@@ -4,6 +4,7 @@ import os from 'os';
 import path from 'path';
 import { FFMPEG_EXE, FFPROBE_EXE } from 'services/highlighter/constants';
 import { $t } from 'services/i18n';
+import { getSharedResource } from 'util/get-shared-resource';
 import { IMedia } from './project';
 
 interface IStream {
@@ -16,7 +17,9 @@ interface IStream {
   disposition?: { attached_pic?: number };
 }
 
-const IMAGES = ['png', 'mjpeg', 'webp', 'gif', 'bmp'];
+const IMAGES = ['png', 'mjpeg', 'webp', 'gif', 'bmp', 'apng'];
+/** Pictures that move, and start again when they are done */
+const MOVING = ['gif', 'apng'];
 
 /** Reads what a file is. Fails with a message for the user when it can not be used. */
 export async function readMedia(file: string): Promise<IMedia> {
@@ -49,7 +52,7 @@ export async function readMedia(file: string): Promise<IMedia> {
   }
 
   const codec = video.codec_name;
-  if (!duration && !IMAGES.includes(codec)) duration = await measure(file);
+  if (!duration && (!IMAGES.includes(codec) || codec === 'apng')) duration = await measure(file);
   if (codec === 'hevc') {
     await run(['-c:v', 'hevc_cuvid', '-i', file, '-frames:v', '1', '-f', 'null', '-']).catch(() => {
       throw new Error(
@@ -72,6 +75,7 @@ export async function readMedia(file: string): Promise<IMedia> {
     width: turned ? video.height : video.width,
     height: turned ? video.width : video.height,
     fps: isImage || !per ? 0 : frames / per,
+    ...(MOVING.includes(codec) && !isImage ? { loops: true } : {}),
   };
 }
 
@@ -113,7 +117,9 @@ export function lowPriority(pid: number) {
 }
 
 export function run(args: string[]) {
-  const child = execa(FFMPEG_EXE, [...quietly, ...args]);
+  const child = execa(FFMPEG_EXE, [...quietly, ...args], {
+    cwd: getSharedResource('video-editor'),
+  });
   lowPriority(child.pid);
   return child;
 }
@@ -134,6 +140,19 @@ export async function readSound(media: IMedia, rate: number, track: number, part
   const { stdout } = await child;
   const bytes = (stdout as unknown) as Buffer;
   return new Int16Array(new Uint8Array(bytes).buffer, 0, Math.floor(bytes.length / 2));
+}
+
+/** How loud it sounds, in LUFS. Null when there is nothing to hear. */
+export async function readLoudness(media: IMedia, track: number, part: [number, number]) {
+  const child = execa(FFMPEG_EXE, [
+    ...['-hide_banner', '-nostats', '-nostdin'],
+    ...['-ss', String(part[0]), '-t', String(part[1] - part[0]), '-i', media.path],
+    ...['-map', `0:a:${track}`, '-vn', '-af', 'ebur128=framelog=quiet', '-f', 'null', '-'],
+  ]);
+  lowPriority(child.pid);
+  const found = /Integrated loudness:\s+I:\s+(-?[\d.]+) LUFS/.exec((await child).stderr);
+  const level = found ? Number(found[1]) : -70;
+  return level > -69 ? level : null;
 }
 
 /** A name that is not in use yet */
