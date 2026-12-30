@@ -1,7 +1,7 @@
 # Installs an earlier VortexDQ Studio, installs the new one over it the way an update does, and
 # checks that the new one starts and keeps running, and removes the old 1.0 app if that was there.
 param(
-  [Parameter(Mandatory)] [ValidateSet('1.0.5.6', '1.22.8.0', '1.22.9.0', '1.23.1.0')] [string] $From,
+  [Parameter(Mandatory)] [ValidateSet('1.0.5.6', '1.22.8.0', '1.22.9.0', '1.23.1.0', '1.23.2.0')] [string] $From,
   [Parameter(Mandatory)] [string] $Installer,
   [Parameter(Mandatory)] [string] $OutputDirectory
 )
@@ -16,6 +16,7 @@ $oldHash = @{
   '1.22.8.0' = '6fb3c8ff15658a0bd4c4c7d00b8a10f14b0999b3001975dc0dd762d939dd7a45'
   '1.22.9.0' = 'c620d4475730e87c20fac90c2d9db1cea4bd5fabfe6f8d1c72d664580d23da40'
   '1.23.1.0' = '7f2e4d00ced033eeb9901bf323e1475f06f146fecc4ac3b84599a6e561ef7fc4'
+  '1.23.2.0' = '2677ba4229eb5a5d21febdeeecda88c25765a4a591ab984445faf3f1083efdb8'
 }[$From]
 $isOldApp = $From -eq '1.0.5.6' # a different program with the same name
 $oldApp = "$env:LOCALAPPDATA\Programs\VortexDQ Studio\VortexDQStudio.exe"
@@ -125,14 +126,24 @@ function Test-Videos {
   # Drawn by the graphics card, or by the processor on this computer without one
   $clips = @(
     @{ file = "$work\recording.mp4"; end = 2; effectNames = @('film', 'vignette', 'grain'); stabilize = $true; cleanSound = $true },
-    @{ file = "$work\recording.mp4"; start = 2; end = 4; effectNames = @('oldfilm'); transition = 'clock' })
-  $answer = Use-Tool 'edit_video' @{ clips = $clips; output = "$work\effects.mp4"; quality = 720; fps = 30; removeSilence = $true } 420
+    @{ file = "$work\recording.mp4"; start = 2; end = 4; effectNames = @('oldfilm'); transition = 'clock' },
+    @{ file = "$work\recording.mp4"; start = 4; end = 5; effectNames = @('glitch'); sound = 'tiny'; transition = 'whip-left' })
+  $answer = Use-Tool 'edit_video' @{ clips = $clips; output = "$work\effects.mp4"; quality = 720; fps = 30; removeSilence = $true; credits = "# Thanks for watching`nEditor: Studio test" } 420
   Write-Host "Effects: $($answer.text)"
   $answer = Use-Tool 'make_vertical_clips' @{ file = "$work\recording.mp4"; count = 1; seconds = 5; captions = $true } 420
   Write-Host "Vertical clip: $($answer.text)"
 
+  # Two people in the corners of something that moves
+  & "$tools\ffmpeg.exe" -v error -y -loop 1 -framerate 30 -i native/camera-filters/test/painting.jpg `
+    -filter_complex 'testsrc2=s=1280x720:r=30[game];[0:v]crop=iw*0.9:iw*0.9,split[a][b];[a]scale=240:240[a];[b]scale=200:200[b];[game][a]overlay=0:0[c];[c][b]overlay=W-w:H-h,format=yuv420p' `
+    -t 6 -c:v libx264 -preset ultrafast "$work\game.mp4"
+  if ($LASTEXITCODE) { throw 'The test game could not be made' }
+  $answer = Use-Tool 'edit_video' @{ clips = @(@{ file = "$work\game.mp4"; fit = 'camera' }); output = "$work\cameras.mp4"; shape = '9:16'; quality = 720; fps = 30 } 420
+  Write-Host "Cameras: $($answer.text)"
+  if (($answer.text -replace '\s') -notmatch '"cameras":\[2\]') { throw "Not both cameras were found: $($answer.text)" }
+
   $vertical = (Get-ChildItem "$work\Vertical clips\*.mp4").FullName
-  $wanted = @{ "$work\spoken.mp4" = '1920,1080,60/1'; "$work\norwegian.mp4" = '1280,720,30/1'; $vertical = '1080,1920,60/1'; "$work\effects.mp4" = '1280,720,30/1' }
+  $wanted = @{ "$work\spoken.mp4" = '1920,1080,60/1'; "$work\norwegian.mp4" = '1280,720,30/1'; $vertical = '1080,1920,60/1'; "$work\effects.mp4" = '1280,720,30/1'; "$work\cameras.mp4" = '720,1280,30/1' }
   foreach ($file in $wanted.Keys) {
     $found = & "$tools\ffprobe.exe" -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate -of csv=p=0 $file
     if ("$found".Trim() -ne $wanted[$file]) { throw "$file is $found instead of $($wanted[$file])" }

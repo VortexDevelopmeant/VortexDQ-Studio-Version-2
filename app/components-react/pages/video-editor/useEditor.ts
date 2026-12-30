@@ -2,20 +2,29 @@ import React, { useContext, useEffect, useMemo, useReducer } from 'react';
 import uuid from 'uuid/v4';
 import { Services } from 'components-react/service-provider';
 import { $t } from 'services/i18n';
+import type { ILibraryItem } from 'services/media-library';
+import { ICredits, makeCredits } from 'services/video-editor/credits';
 import {
+  detachSound,
   emptyProject,
+  followClips,
   ILayer,
+  IMedia,
   IProject,
   ISound,
   makeClip,
   makeLayer,
+  makeSound,
   makeText,
   place,
   projectSeconds,
   removeItem,
   SHORTEST,
+  soundSeconds,
   split,
+  splitFree,
 } from 'services/video-editor/project';
+import { duckKeys, IVolumeKey } from 'services/video-editor/sound';
 import { cutOut, splitAt } from 'services/video-editor/tools';
 import type { Player } from './player';
 
@@ -62,8 +71,9 @@ export class Editor {
   }
 
   change(update: (project: IProject) => IProject, name = '') {
-    const project = update(this.project);
-    if (project === this.project) return;
+    const updated = update(this.project);
+    if (updated === this.project) return;
+    const project = followClips(this.project, updated);
     if (!name || name !== this.lastChange) {
       this.before = [...this.before, this.project].slice(-MAX_UNDO);
     }
@@ -129,15 +139,7 @@ export class Editor {
         .map(item => makeClip(uuid(), item));
       const sounds = media
         .filter(({ kind }) => kind === 'audio')
-        .map(item => ({
-          at,
-          media: item,
-          id: uuid(),
-          start: 0,
-          end: item.duration,
-          volume: 0.4,
-          fade: true,
-        }));
+        .map(item => musicOrSound(item, at));
       if (!clips.length && !sounds.length) return project;
       // A recording that stands upright makes an upright project
       const [first] = clips;
@@ -165,6 +167,79 @@ export class Editor {
       this.select(layers[0].id);
     }
     this.setProblem(problems.join(' '));
+  }
+
+  /** Puts something from the library at this time, or where the playhead is */
+  async place(item: ILibraryItem, time = this.time) {
+    const { media, problems } = await Services.VideoEditorService.actions.return.addMedia([
+      item.file,
+    ]);
+    const [found] = media;
+    if (!found) throw new Error(problems[0]);
+    const at = Math.max(0, time);
+    const id = uuid();
+    this.change(project => {
+      if (found.kind === 'audio') {
+        const sound = { ...musicOrSound(found, at), id };
+        return { ...project, sounds: [...project.sounds, sound] };
+      }
+      // The first thing is the video itself, everything after it goes on top
+      const isBase = !project.clips.length || (item.kind === 'video' && !item.isFromPack);
+      if (isBase) return { ...project, clips: [...project.clips, makeClip(id, found)] };
+      const layer = makeLayer(id, found, at);
+      // Memes from the internet are whole pictures, and the ones of the package are stickers
+      const isWhole = item.kind === 'effect' || (item.kind === 'meme' && !item.isFromPack);
+      const small = { time: 0, x: 0.5, y: 0.5, scale: 0.4, rotation: 0, opacity: 1 };
+      const placed = { ...layer, blend: item.blend, keys: isWhole ? [] : [small] };
+      return { ...project, layers: [...project.layers, placed] };
+    });
+    this.select(id);
+  }
+
+  addCredits(credits: ICredits) {
+    const id = uuid();
+    this.change(project => ({ ...project, clips: [...project.clips, makeCredits(id, credits)] }));
+    this.select(id);
+  }
+
+  /* ---------- sound ---------- */
+
+  /** Puts the sound of a clip or layer on its own line */
+  detach(id: string) {
+    this.change(project => detachSound(project, id, uuid));
+    const [first] = this.project.sounds.filter(({ link }) => link === id);
+    if (first) this.select(first.id);
+  }
+
+  /** As loud as other videos */
+  async levelSound(id: string) {
+    const sound = this.project.sounds.find(item => item.id === id);
+    if (!sound) return;
+    const volume = await Services.VideoEditorService.actions.return.findVolume(sound);
+    this.change(project => ({
+      ...project,
+      sounds: project.sounds.map(item => (item.id === id ? { ...item, volume } : item)),
+    }));
+  }
+
+  /** @returns how often it gets quiet now */
+  async duck(id: string, quiet: number) {
+    const talk = await Services.VideoEditorService.actions.return.findTalk(this.project, id);
+    let count = 0;
+    this.change(project => ({
+      ...project,
+      sounds: project.sounds.map(sound => {
+        if (sound.id !== id) return sound;
+        const to = sound.at + soundSeconds(sound);
+        const inside = talk.filter(({ start, end }) => end > sound.at && start < to);
+        const toFile = (time: number) => sound.start + (time - sound.at) * sound.speed;
+        const parts = inside.map(({ start, end }) => ({ start: toFile(start), end: toFile(end) }));
+        const volumeKeys: IVolumeKey[] = duckKeys(parts, quiet);
+        count = volumeKeys.length / 4;
+        return { ...sound, volumeKeys };
+      }),
+    }));
+    return count;
   }
 
   /* ---------- tools ---------- */
@@ -231,7 +306,11 @@ export class Editor {
   }
 
   split() {
-    this.change(project => split(project, this.time, uuid()));
+    const { layers, sounds } = this.project;
+    const free = [...layers, ...sounds].find(({ id }) => id === this.selected);
+    this.change(project =>
+      free ? splitFree(project, free.id, this.time, uuid()) : split(project, this.time, uuid()),
+    );
   }
 
   remove() {
@@ -298,6 +377,12 @@ export class Editor {
     this.player?.seek(0);
     this.notify();
   }
+}
+
+/** Long ones are music, which should not be louder than what is said */
+function musicOrSound(media: IMedia, at: number): ISound {
+  const sound = makeSound(uuid(), media, at);
+  return media.duration > 20 ? { ...sound, volume: 0.4, fadeIn: 1.5, fadeOut: 1.5 } : sound;
 }
 
 export const EditorContext = React.createContext<Editor | null>(null);

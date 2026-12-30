@@ -127,6 +127,7 @@ export { HighlightsService } from 'services/highlights';
 export { SpeechService } from 'services/speech';
 export { SubtitlesService } from 'services/subtitles';
 export { VideoEditorService } from 'services/video-editor';
+export { MediaLibraryService } from 'services/media-library';
 export { LiveCamerasService } from 'services/live-cameras';
 export { DualOutputService } from 'services/dual-output';
 export { VisionService } from 'services/vision';
@@ -217,6 +218,7 @@ import { HighlightsService } from 'services/highlights';
 import { SpeechService } from 'services/speech';
 import { SubtitlesService } from 'services/subtitles';
 import { VideoEditorService } from 'services/video-editor';
+import { MediaLibraryService } from 'services/media-library';
 import { LiveCamerasService } from 'services/live-cameras';
 import { PlatformAuthService } from 'services/platform-auth';
 import { StreamAlertsService } from 'services/stream-alerts';
@@ -331,6 +333,7 @@ export const AppServices = {
   SpeechService,
   SubtitlesService,
   VideoEditorService,
+  MediaLibraryService,
   LiveCamerasService,
   HardwareService,
   NavMenuService,

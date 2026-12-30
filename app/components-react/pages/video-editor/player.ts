@@ -1,11 +1,15 @@
 import { pathToFileURL } from 'url';
+import { animate, isMoving } from 'services/video-editor/animation';
+import { creditsHeight, drawCredits } from 'services/video-editor/credits';
 import { isWipe, TWipe } from 'services/video-editor/effects';
 import { Graphics } from 'services/video-editor/gl';
+import { MovingPicture } from 'services/video-editor/moving-picture';
 import {
   BLUR,
   colors,
   DIM,
   drawing,
+  jumpAt,
   layerSize,
   needsBaking,
   pieces,
@@ -19,12 +23,17 @@ import {
   IMedia,
   IPlaced,
   IProject,
+  ISound,
+  IText,
+  makeSound,
   place,
   placeLayer,
   projectSeconds,
+  soundSeconds,
   TBlend,
   toFile,
 } from 'services/video-editor/project';
+import { isFlat, volumeAt } from 'services/video-editor/sound';
 import { drawCaption, drawText, textOpacity } from 'services/video-editor/text';
 
 export const fileUrl = (file: string) => pathToFileURL(file).href;
@@ -35,15 +44,35 @@ const PRELOAD = 3;
 const DRIFT = 0.15;
 const SVG = 'http://www.w3.org/2000/svg';
 
+/** Milliseconds that a setting has to stay the same before the sound is made again */
+const SETTLED = 500;
+
+interface ITrack {
+  audio: HTMLAudioElement;
+  /** Which of the volumes of the clip it has */
+  index: number;
+  /** The second of the original that it starts at */
+  from: number;
+  /** How much louder it was made already */
+  gain: number;
+}
+
+type TPicture = HTMLVideoElement | HTMLImageElement | MovingPicture;
+
 interface IOpen {
-  picture: HTMLVideoElement | HTMLImageElement | null;
-  /** One for each audio track, when there are several */
-  tracks: HTMLAudioElement[];
+  picture: TPicture | null;
+  /** Empty when the video plays its own sound */
+  tracks: ITrack[];
+  /** What is in `tracks`, and what should be */
+  key: string;
+  nextKey: string;
+  changed: number;
 }
 
 export interface IPreviewFiles {
   getAudioTracks(media: IMedia): Promise<string[]>;
   getPlayable(media: IMedia): Promise<string>;
+  getTuned(sound: ISound, gain: number): Promise<{ file: string; from: number }>;
 }
 
 /** Plays a project on a canvas. The finished video is made from the same numbers. */
@@ -167,7 +196,8 @@ export class Player {
         this.closeClip(clip.id);
         return;
       }
-      const { picture, tracks } = this.open.get(clip.id) ?? this.openClip(clip);
+      const opened = this.open.get(clip.id) ?? this.openClip(clip);
+      const { picture, tracks } = opened;
       const isOn = this.time >= from && this.time < to;
       const wanted = Math.min(toFile(item, Math.max(from, this.time)), clip.end - 0.01);
       if (picture instanceof HTMLVideoElement) {
@@ -175,30 +205,98 @@ export class Player {
         picture.muted = tracks.length > 0;
         picture.volume = Math.min(1, clip.volumes[0] ?? 0);
       }
-      tracks.forEach((track, i) => {
-        this.follow(track, wanted, clip.speed, isOn);
-        track.volume = Math.min(1, clip.volumes[i] ?? 0);
+      this.updateTracks(clip.id, opened, clipSounds(clip));
+      tracks.forEach(({ audio, index, from: first, gain }) => {
+        this.follow(audio, wanted - first, clip.speed, isOn);
+        audio.volume = Math.min(1, (clip.volumes[index] ?? 0) / gain);
       });
     });
 
     this.project.sounds.forEach(sound => {
-      const to = sound.at + sound.end - sound.start;
+      const length = soundSeconds(sound);
+      const to = sound.at + length;
       if (this.time < sound.at - PRELOAD || this.time > to + 1) {
         this.closeClip(sound.id);
         return;
       }
-      let opened = this.open.get(sound.id);
-      if (!opened) {
-        opened = { picture: null, tracks: [new Audio(fileUrl(sound.media.path))] };
-        this.open.set(sound.id, opened);
-      }
-      const isOn = this.time >= sound.at && this.time < to;
+      const opened = this.open.get(sound.id) ?? this.openEmpty(sound.id);
+      this.updateTracks(sound.id, opened, [sound]);
       const [track] = opened.tracks;
-      this.follow(track, sound.start + Math.max(0, this.time - sound.at), 1, isOn);
-      const fade = sound.fade ? Math.min(1.5, (to - sound.at) / 2) : 0;
-      const loud = fade ? Math.min(1, (this.time - sound.at) / fade, (to - this.time) / fade) : 1;
-      track.volume = Math.max(0, Math.min(1, sound.volume * loud));
+      if (!track) return;
+      const passed = Math.max(0, this.time - sound.at);
+      const wanted = sound.start + passed * sound.speed;
+      this.follow(
+        track.audio,
+        wanted - track.from,
+        sound.speed,
+        this.time >= sound.at && this.time < to,
+      );
+      const fade = (seconds: number, far: number) =>
+        seconds ? Math.min(1, far / Math.min(seconds, length / 2)) : 1;
+      const loud =
+        sound.volume *
+        volumeAt(sound.volumeKeys, wanted) *
+        fade(sound.fadeIn, passed) *
+        fade(sound.fadeOut, to - this.time);
+      track.audio.volume = Math.max(0, Math.min(1, loud / track.gain));
     });
+  }
+
+  private openEmpty(id: string): IOpen {
+    const opened: IOpen = { picture: null, tracks: [], key: '', nextKey: '', changed: 0 };
+    this.open.set(id, opened);
+    return opened;
+  }
+
+  /** Opens other sound files when the settings changed. The old ones play until those are ready. */
+  private updateTracks(id: string, opened: IOpen, sounds: ISound[]) {
+    const now = performance.now();
+    const key = soundKey(sounds);
+    if (key === opened.key) return;
+    // At first as it is, because making it can take a while
+    const isFirst = !opened.key;
+    if (!isFirst) {
+      if (key !== opened.nextKey) {
+        opened.nextKey = key;
+        opened.changed = now;
+      }
+      if (now - opened.changed < SETTLED) return;
+    }
+    const wanted = isFirst ? sounds.map(sound => ({ ...sound, ...PLAIN })) : sounds;
+    const wantedKey = soundKey(wanted);
+    opened.key = wantedKey;
+    Promise.all(wanted.map(sound => this.openTrack(sound)))
+      .then(tracks => {
+        const isOld = this.open.get(id) !== opened || opened.key !== wantedKey;
+        (isOld ? tracks : opened.tracks).forEach(({ audio }) => stop(audio));
+        if (!isOld) opened.tracks = tracks;
+      })
+      .catch((e: unknown) => this.onProblem((e as Error).message));
+  }
+
+  private async openTrack(sound: ISound): Promise<ITrack> {
+    const { media, track: index } = sound;
+    if (!isPlain(sound)) {
+      const gain = gainOf(sound);
+      const { file, from } = await this.files.getTuned(sound, gain);
+      return { index, from, gain, audio: new Audio(fileUrl(file)) };
+    }
+    const plain = { index, from: 0, gain: 1 };
+    // A browser only plays the first track
+    if (media.audioTracks > 1) {
+      const files = await this.files.getAudioTracks(media);
+      return { ...plain, audio: new Audio(fileUrl(files[index])) };
+    }
+    const audio = new Audio(fileUrl(media.path));
+    audio.onerror = () => {
+      // Not a kind of file that a browser knows
+      audio.onerror = null;
+      this.files
+        .getAudioTracks(media)
+        .then(files => (audio.src = fileUrl(files[index])))
+        .catch((e: unknown) => this.onProblem((e as Error).message));
+    };
+    return { ...plain, audio };
   }
 
   private follow(media: HTMLMediaElement, wanted: number, speed: number, isOn: boolean) {
@@ -213,8 +311,16 @@ export class Player {
 
   private openClip(clip: IClip): IOpen {
     const { media } = clip;
-    const opened: IOpen = { picture: null, tracks: [] };
-    this.open.set(clip.id, opened);
+    const opened = this.openEmpty(clip.id);
+    if (clip.credits) return opened;
+    if (media.loops) {
+      const picture = new MovingPicture();
+      picture
+        .load(media.path, Math.max(this.canvas.width, this.canvas.height) / 1.5)
+        .catch((e: unknown) => this.onProblem((e as Error).message));
+      opened.picture = picture;
+      return opened;
+    }
     if (media.kind === 'image') {
       const image = new Image();
       image.src = fileUrl(media.path);
@@ -236,15 +342,6 @@ export class Player {
         .then(file => (video.src = fileUrl(file)))
         .catch((e: unknown) => this.onProblem((e as Error).message));
     };
-    if (media.audioTracks > 1) {
-      this.files
-        .getAudioTracks(media)
-        .then(files => {
-          if (this.open.get(clip.id) !== opened) return;
-          opened.tracks = files.map(file => new Audio(fileUrl(file)));
-        })
-        .catch((e: unknown) => this.onProblem((e as Error).message));
-    }
     return opened;
   }
 
@@ -252,16 +349,9 @@ export class Player {
     const opened = this.open.get(id);
     if (!opened) return;
     this.open.delete(id);
-    const all = [opened.picture, ...opened.tracks].filter(
-      (item): item is HTMLVideoElement => item instanceof HTMLMediaElement,
-    );
-    all.forEach(media => {
-      media.onerror = null;
-      media.pause();
-      // Gives the decoder back
-      media.removeAttribute('src');
-      media.load();
-    });
+    if (opened.picture instanceof MovingPicture) opened.picture.close();
+    if (opened.picture instanceof HTMLVideoElement) stop(opened.picture);
+    opened.tracks.forEach(({ audio }) => stop(audio));
   }
 
   /* ---------- the picture ---------- */
@@ -289,27 +379,40 @@ export class Player {
     const context = getContext(this.layer);
     context.fillStyle = '#000';
     context.fillRect(0, 0, width, height);
-    const picture = this.open.get(clip.id)?.picture;
-    if (!picture) return;
-    const [w, h] = pictureSize(picture);
-    if (!w || !h) return;
+    const picture = this.getPicture(item);
+    if (!picture && !clip.credits) return;
 
     context.save();
-    const size = zoom(clip, Math.min(1, Math.max(0, (this.time - from) / (to - from))));
+    const part = Math.min(1, Math.max(0, (this.time - from) / (to - from)));
+    const size = zoom(clip, part);
     context.translate(width / 2, height / 2);
     context.scale(size, size);
     context.translate(-width / 2, -height / 2);
-    pieces(clip, width, height).forEach(({ from: part, x, y, width: pw, height: ph, blurred }) => {
+    if (clip.credits) {
+      const above = (creditsHeight(clip.credits, width, height) - height) * part;
+      drawCredits(context, clip.credits, width, height, above);
+    }
+    const [w, h] = picture ? pictureSize(picture) : [0, 0];
+    const all = picture ? pieces(clip, width, height) : [];
+    all.forEach(({ from: area, x, y, width: pw, height: ph, blurred }) => {
       context.filter = blurred
         ? `blur(${BLUR * Math.min(width, height)}px) brightness(${DIM})`
         : 'none';
       context.drawImage(
-        picture,
-        ...([part.x * w, part.y * h, part.width * w, part.height * h] as const),
+        picture!,
+        ...([area.x * w, area.y * h, area.width * w, area.height * h] as const),
         ...([x, y, pw, ph] as const),
       );
     });
     context.restore();
+  }
+
+  /** What there is to draw now, or null when it is not there yet */
+  private getPicture({ clip, from }: IPlaced) {
+    const picture = this.open.get(clip.id)?.picture;
+    const shown =
+      picture instanceof MovingPicture ? picture.at((this.time - from) * clip.speed) : picture;
+    return shown && pictureSize(shown)[0] ? shown : null;
   }
 
   private getGraphics() {
@@ -331,7 +434,7 @@ export class Player {
 
   /** Effects, movement and wipes of the clip that was drawn. Null when there is nothing to do. */
   private finish(item: IPlaced, wipe?: { name: TWipe; part: number }) {
-    if (!wipe && !needsBaking(item.clip)) return null;
+    if (!wipe && !needsBaking(item.clip) && !jumpAt(item, this.time)) return null;
     const graphics = this.getGraphics();
     if (!graphics) return null;
     const { width, height } = this.layer;
@@ -351,9 +454,9 @@ export class Player {
 
   private drawLayer(item: IPlaced) {
     const { width, height } = this.canvas;
-    const picture = this.open.get(item.clip.id)?.picture;
-    const graphics = this.getGraphics();
-    if (!picture || !graphics || !pictureSize(picture)[0]) return;
+    const picture = this.getPicture(item);
+    const graphics = picture && this.getGraphics();
+    if (!picture || !graphics) return;
     const blend = this.project.layers.find(({ id }) => id === item.clip.id)?.blend ?? 'normal';
     const size = layerSize(item.clip, width, height);
     resize(this.source, size.width, size.height).drawImage(picture, 0, 0, size.width, size.height);
@@ -371,8 +474,9 @@ export class Player {
 
   /** The color of a green or blue screen, from the edges of the picture that is shown now */
   findScreenColor(id: string): string | null {
-    const picture = this.open.get(id)?.picture;
-    if (!picture || !pictureSize(picture)[0]) return null;
+    const item = [...this.placed, ...this.layers].find(({ clip }) => clip.id === id);
+    const picture = item && this.getPicture(item);
+    if (!picture) return null;
     const [width, height] = [64, 36];
     const canvas = document.createElement('canvas');
     const context = resize(canvas, width, height);
@@ -401,10 +505,14 @@ export class Player {
     context.fillStyle = '#000';
     context.fillRect(0, 0, width, height);
 
-    this.active().forEach((item, i) => {
+    const active = this.active();
+    active.forEach((item, i) => {
+      const jump = jumpAt(item, this.time);
+      // Only one of both is seen
+      if (active.length > 1 && jump && jump.part < 0.5 !== (i === 0)) return;
       this.drawClip(item);
       context.save();
-      const next = this.active()[i + 1];
+      const next = active[i + 1];
       const [mine, comes] = [i > 0 ? item : null, next ?? null];
       const both = mine ?? comes;
       const part = both ? (this.time - both.from) / both.overlap : 1;
@@ -437,6 +545,10 @@ export class Player {
     this.activeLayers().forEach(item => this.drawLayer(item));
 
     this.project.texts.forEach(text => {
+      if (isMoving(text.animation)) {
+        this.drawMovingText(text);
+        return;
+      }
       const opacity = textOpacity(text, this.time);
       if (opacity <= 0) return;
       context.save();
@@ -447,6 +559,78 @@ export class Player {
     const caption = this.captions.find(({ start, end }) => this.time >= start && this.time < end);
     if (caption) drawCaption(context, caption, this.project, width, height);
   }
+
+  private drawMovingText(text: IText) {
+    const { context, time } = this;
+    const { start, end, animation } = text;
+    if (time < start || time >= end) return;
+    const { width, height } = this.canvas;
+    const [x, y] = [text.x * width, text.y * height];
+    const still = { x: text.x, y: text.y, scale: 1, rotation: 0, opacity: 1 };
+    const place = animate(still, animation, time - start, end - start);
+    context.save();
+    context.globalAlpha = Math.min(1, Math.max(0, place.opacity));
+    context.translate(place.x * width, place.y * height);
+    context.rotate((place.rotation * Math.PI) / 180);
+    context.scale(place.scale, place.scale);
+    context.translate(-x, -y);
+    drawText(context, text, width, height);
+    context.restore();
+  }
+}
+
+const PLAIN = { volume: 1, tune: makeSound('', emptyMedia(), 0).tune };
+
+function emptyMedia(): IMedia {
+  return {
+    path: '',
+    kind: 'audio',
+    duration: 0,
+    width: 0,
+    height: 0,
+    fps: 0,
+    audioTracks: 1,
+    codec: '',
+  };
+}
+
+const isPlain = ({ tune, volume }: ISound) => isFlat(tune) && volume <= 1;
+/** A player can only make sound quieter, so louder ones are made louder in the file */
+const gainOf = ({ volume }: ISound) => Math.max(1, Math.ceil(volume));
+
+/** Another key means that another file is needed */
+const soundKey = (sounds: ISound[]) =>
+  JSON.stringify(
+    sounds.map(sound =>
+      isPlain(sound)
+        ? [sound.track]
+        : [
+            sound.track,
+            sound.tune,
+            gainOf(sound),
+            Math.floor(sound.start / 30),
+            Math.ceil(sound.end / 30),
+          ],
+    ),
+  );
+
+/** The tracks that need a player of their own. A video plays its only track by itself. */
+function clipSounds(clip: IClip): ISound[] {
+  const { media, start, end, tune, volumes } = clip;
+  if (!volumes.some(volume => volume > 0)) return [];
+  const sounds = volumes.map((volume, track) => ({
+    ...makeSound('', media, 0),
+    ...{ start, end, tune, volume, track },
+  }));
+  return sounds.length > 1 || !sounds.every(isPlain) ? sounds : [];
+}
+
+function stop(media: HTMLMediaElement) {
+  media.onerror = null;
+  media.pause();
+  // Gives the decoder back
+  media.removeAttribute('src');
+  media.load();
 }
 
 const BLENDS: Record<TBlend, GlobalCompositeOperation> = {
@@ -474,9 +658,10 @@ function resize(canvas: HTMLCanvasElement, width: number, height: number) {
 }
 
 /** Zero while there is nothing to draw yet */
-function pictureSize(picture: HTMLVideoElement | HTMLImageElement) {
+function pictureSize(picture: HTMLVideoElement | HTMLImageElement | ImageBitmap) {
   if (picture instanceof HTMLVideoElement) {
     return picture.readyState < 2 ? [0, 0] : [picture.videoWidth, picture.videoHeight];
   }
+  if (picture instanceof ImageBitmap) return [picture.width, picture.height];
   return [picture.naturalWidth, picture.naturalHeight];
 }

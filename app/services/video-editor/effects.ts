@@ -11,7 +11,15 @@ export type TEffectKind =
   | 'wave'
   | 'vignette'
   | 'grain'
-  | 'oldfilm';
+  | 'oldfilm'
+  | 'glitch'
+  | 'tape'
+  | 'pixels'
+  | 'neon'
+  | 'mirror'
+  | 'soft'
+  | 'sharp'
+  | 'beat';
 
 export interface IEffect {
   id: string;
@@ -86,6 +94,23 @@ export const EFFECTS: Record<TEffectKind, Record<string, IEffectSetting>> = {
     dust: { min: 0, max: 1, start: 0.4 },
     sepia: { min: 0, max: 1, start: 0.8 },
   },
+  glitch: {
+    amount: { min: 0, max: 1, start: 0.5 },
+    speed: { min: 1, max: 20, start: 8 },
+  },
+  tape: { amount: { min: 0, max: 1, start: 0.6 } },
+  pixels: { size: { min: 0.004, max: 0.08, start: 0.02 } },
+  neon: {
+    color: { start: '#2ff59f' },
+    amount: { min: 0, max: 1, start: 1 },
+  },
+  mirror: { rays: { min: 1, max: 8, start: 1 } },
+  soft: { size: { min: 0, max: 0.05, start: 0.012 } },
+  sharp: { amount: { min: 0, max: 2, start: 0.8 } },
+  beat: {
+    amount: { min: 0, max: 0.4, start: 0.12 },
+    speed: { min: 30, max: 200, start: 120 },
+  },
 };
 
 export function makeEffect(id: string, kind: TEffectKind): IEffect {
@@ -148,3 +173,27 @@ export function wipeMask(wipe: Uint16Array, part: number): Uint8Array {
     return Math.round(step * step * (3 - 2 * step) * 255);
   });
 }
+
+/**
+ * Fast ways to go to the next clip. The first one moves away in the first half, the next one comes in
+ * during the second half, so there is only one picture at a time. What they do is in `shaders.ts`.
+ */
+export const JUMPS = [
+  'whip-left',
+  'whip-right',
+  'whip-up',
+  'whip-down',
+  'punch-in',
+  'punch-out',
+  'twirl',
+  'jump-glitch',
+  'jump-flash',
+  'jump-blur',
+  'jump-pixels',
+  'jump-shake',
+] as const;
+export type TJump = typeof JUMPS[number];
+export const isJump = (name: string): name is TJump => JUMPS.includes(name as TJump);
+
+const SIMPLE = ['none', 'fade', 'fadeblack', 'slideleft', 'wipeleft'];
+export const isTransition = (name: string) => SIMPLE.includes(name) || isWipe(name) || isJump(name);

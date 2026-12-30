@@ -9,17 +9,22 @@ import uuid from 'uuid/v4';
 import { Inject, Service } from 'services/core';
 import { FFMPEG_EXE } from 'services/highlighter/constants';
 import { $t } from 'services/i18n';
+import { getSharedResource } from 'util/get-shared-resource';
 import { NavigationService } from 'services/navigation';
 import { ENavMenuKey } from 'services/nav-menu';
 import { RealmObject } from 'services/realm';
 import { SpeechService, TSpeechQuality } from 'services/speech';
 import { RATE } from 'services/speech/audio';
-import { bake, visiblePart } from './bake';
+import { isMoving } from './animation';
+import { bake, isWholeNeeded, jumpParts, visiblePart } from './bake';
+import { findCameras } from './cameras';
 import { quietCuts, sentences, spread, toWords } from './captions';
+import { creditsHeight, drawCredits, makeCredits } from './credits';
 import { isWipe, makeEffect, TEffectKind, WIPE_HEIGHT, WIPE_WIDTH, wipeMask } from './effects';
-import { freeName, lowPriority, readMedia, readSound, run } from './files';
+import { freeName, lowPriority, readLoudness, readMedia, readSound, run } from './files';
 import { readWipe } from './gl';
 import { bestMoments, IMoment, loudness } from './moments';
+import { writeMoving } from './moving-picture';
 import { needsBaking } from './picture';
 import {
   captions,
@@ -27,14 +32,17 @@ import {
   clipSeconds,
   completeProject,
   emptyProject,
-  IArea,
+  ICamera,
   IClip,
   ILayer,
   IMedia,
   IPlaced,
   IProject,
+  ISound,
+  IText,
   IWord,
   makeClip,
+  makeLayer,
   makeText,
   outputSize,
   place,
@@ -42,7 +50,16 @@ import {
   projectSeconds,
   TFit,
 } from './project';
-import { encoders, IDrawnCaptions, IDrawnText, IOutput, IPrepared, render } from './render';
+import {
+  encoders,
+  IDrawnCaptions,
+  IDrawnText,
+  IOutput,
+  IPrepared,
+  render,
+  tunedArgs,
+} from './render';
+import { ITune, tidyTune, TTuneName, TUNES } from './sound';
 import { drawCaption, drawText, IBox } from './text';
 import { cutOut, envelope, findOffset, SILENCE_PER_SECOND, silences } from './tools';
 
@@ -50,11 +67,18 @@ const MAX_CLIPS = 150;
 const THUMBNAILS = 20;
 const AGENT_CHANGES = [
   ...(['start', 'end', 'speed', 'look', 'fit', 'motion', 'transition'] as const),
-  ...(['stabilize', 'cleanSound'] as const),
+  ...(['stabilize'] as const),
 ];
 const SYNC_RATE = 8000;
 /** Below this, two sounds are not of the same moment */
 const SYNC_MATCH = 1.4;
+/** For each second of a sound on the timeline, and never more than this in all */
+const WAVE_PER_SECOND = 50;
+const WAVE_LONGEST = 24000;
+/** The preview makes a little more of a sound, so trimming it does not start over */
+const TUNED_PART = 30;
+/** As loud as videos on YouTube, in LUFS */
+const GOOD_LOUDNESS = -14;
 /** The recognition listens to 30 seconds at once */
 const SPEECH_PART = 28;
 /** More decoders than this do not fit in the memory of the graphics card */
@@ -79,7 +103,10 @@ export interface IVerticalSettings {
   count: number;
   seconds: number;
   fit: TFit;
-  camera: IArea;
+  /** Where the webcams are, or `auto` to look for them in every clip */
+  cameras: ICamera[] | 'auto';
+  cameraSize?: number;
+  camerasBelow?: boolean;
   /** Null for none */
   captions: ICaptionSettings | null;
 }
@@ -92,7 +119,12 @@ export interface IProjectInfo {
 }
 
 export interface IAgentEdit {
-  clips: ({ file: string; effectNames?: TEffectKind[] } & Partial<IClip>)[];
+  clips: ({
+    file: string;
+    effectNames?: TEffectKind[];
+    cleanSound?: boolean;
+    sound?: TTuneName;
+  } & Partial<IClip>)[];
   removeSilence?: boolean;
   output: string;
   shape?: IProject['shape'];
@@ -100,6 +132,14 @@ export interface IAgentEdit {
   fps?: number;
   title?: string;
   captions?: string;
+  credits?: string;
+}
+
+export interface IWave {
+  /** Values for each second */
+  rate: number;
+  /** How loud it is, 0 to 255 */
+  levels: number[];
 }
 
 export type TEditorTask = '' | 'export' | 'captions' | 'vertical' | 'preview' | 'search';
@@ -157,12 +197,30 @@ export class VideoEditorService extends Service {
     const problems: string[] = [];
     for (const file of files) {
       try {
-        media.push(await readMedia(file));
+        media.push(await this.readFile(file));
       } catch (e: unknown) {
         problems.push((e as Error).message);
       }
     }
     return { media, problems };
+  }
+
+  /** Moving WebP pictures are kept as a copy that ffmpeg can read */
+  private async readFile(file: string) {
+    if (path.extname(file).toLowerCase() !== '.webp') return readMedia(file);
+    const { mtimeMs, size } = await fs.stat(file);
+    const key = crypto.createHash('sha1').update(`${file}|${mtimeMs}|${size}`).digest('hex');
+    const name = `${path.parse(file).name.slice(0, 60)} ${key.slice(0, 8)}.png`;
+    // Not with the copies for the preview, those can be thrown away
+    const copy = path.join(this.directory, 'pictures', name);
+    if (await fs.pathExists(copy)) return readMedia(copy);
+    await fs.ensureDir(path.dirname(copy));
+    try {
+      return await readMedia((await writeMoving(file, copy)) ? copy : file);
+    } catch (e: unknown) {
+      await fs.remove(copy);
+      return readMedia(file);
+    }
   }
 
   /* ---------- projects ---------- */
@@ -203,7 +261,7 @@ export class VideoEditorService extends Service {
     const files = [...project.clips, ...project.layers, ...project.sounds].map(
       ({ media }) => media.path,
     );
-    const missing = [...new Set(files)].filter(file => !fs.existsSync(file));
+    const missing = [...new Set(files)].filter(file => file && !fs.existsSync(file));
     return { missing, project };
   }
 
@@ -227,6 +285,96 @@ export class VideoEditorService extends Service {
       media,
     );
     return files;
+  }
+
+  /** How loud a sound is over its length, to draw it on the timeline */
+  async getWave(media: IMedia, track: number): Promise<IWave> {
+    const [file] = await this.previewFiles(media, [`wave${track}.json`]);
+    if (await fs.pathExists(file)) return fs.readJson(file);
+    const rate = Math.min(WAVE_PER_SECOND, WAVE_LONGEST / Math.max(1, media.duration));
+    const samples = await readSound(media, SYNC_RATE, track);
+    const step = SYNC_RATE / rate;
+    const levels = Array.from({ length: Math.ceil(samples.length / step) }, (_, i) => {
+      let most = 0;
+      const end = Math.min(samples.length, Math.floor((i + 1) * step));
+      for (let k = Math.floor(i * step); k < end; k++) most = Math.max(most, Math.abs(samples[k]));
+      return Math.min(255, Math.round((most / 32768) * 255));
+    });
+    await fs.outputJson(file, { rate, levels });
+    return { rate, levels };
+  }
+
+  /**
+   * A sound with its settings, the same as in the finished video.
+   * @param gain above 1 for what a player can not make louder by itself
+   * @returns the file, and which second of the original it starts at
+   */
+  async getTuned(sound: ISound, gain: number): Promise<{ file: string; from: number }> {
+    const { media, track, tune } = sound;
+    const from = Math.floor(sound.start / TUNED_PART) * TUNED_PART;
+    const to = Math.min(media.duration, Math.ceil(sound.end / TUNED_PART) * TUNED_PART);
+    const what = JSON.stringify([track, from, to, tidyTune(tune), gain]);
+    const key = crypto.createHash('sha1').update(what).digest('hex').slice(0, 16);
+    const [file] = await this.previewFiles(media, [`tuned-${key}.m4a`]);
+    if (await fs.pathExists(file)) return { file, from };
+    const part = { ...sound, start: from, end: to };
+    await fs.ensureDir(path.dirname(file));
+    const unfinished = file.replace(/\.m4a$/, `.${uuid().slice(0, 8)}.m4a`);
+    try {
+      await run(tunedArgs(part, gain, unfinished));
+      await fs.move(unfinished, file, { overwrite: true });
+    } finally {
+      await fs.remove(unfinished);
+    }
+    return { file, from };
+  }
+
+  /** @returns the volume that makes a sound as loud as other videos, 0 to 4 */
+  async findVolume({ media, track, start, end }: ISound): Promise<number> {
+    const level = await readLoudness(media, track, [start, end]);
+    if (level === null) throw new Error($t('There is nothing to hear in this sound.'));
+    return Math.min(4, Math.round(10 ** ((GOOD_LOUDNESS - level) / 20) * 100) / 100);
+  }
+
+  /** When somebody talks in the other sounds, in seconds of the project */
+  findTalk(project: IProject, exceptId: string): Promise<IMoment[]> {
+    return this.work('search', async () => {
+      const heard = [
+        ...place(project.clips)
+          .filter(({ clip }) => clip.volumes.some(volume => volume > 0))
+          .map(({ clip, from }) => ({
+            from,
+            media: clip.media,
+            start: clip.start,
+            end: clip.end,
+            speed: clip.speed,
+            // With separate tracks the microphone is usually the last one, alone
+            track: clip.volumes.reduce((last, volume, i) => (volume > 0 ? i : last), 0),
+          })),
+        ...project.sounds
+          // Music has no breaks, so only sound that came from a video counts
+          .filter(({ id, volume, link }) => id !== exceptId && volume > 0 && link)
+          .map(sound => ({ ...sound, from: sound.at })),
+      ];
+      const found: IMoment[] = [];
+      for (const { media, track, start, end, speed, from } of heard) {
+        const samples = await readSound(media, SYNC_RATE, track, [start, end]);
+        const quiet = silences(loudness(samples, SYNC_RATE, SILENCE_PER_SECOND), start, 0.5);
+        const edges = [start, ...quiet.flatMap(part => [part.start, part.end]), end];
+        for (let i = 0; i < edges.length; i += 2) {
+          const [first, last] = [edges[i], edges[i + 1]].map(time => from + (time - start) / speed);
+          if (last - first > 0.15) found.push({ start: first, end: last });
+        }
+      }
+      return found.sort((a, b) => a.start - b.start);
+    });
+  }
+
+  /** Looks for the webcams in a clip */
+  findCameras(clip: IClip): Promise<ICamera[]> {
+    return this.work('search', () =>
+      findCameras(clip.media, clip.start, clip.end, part => this.report(part)),
+    );
   }
 
   /** A small copy of a video that the browser can not play */
@@ -280,7 +428,7 @@ export class VideoEditorService extends Service {
 
   /** Small pictures of a video, spread over its length */
   async getThumbnails(media: IMedia): Promise<string[]> {
-    if (media.kind !== 'video') return [];
+    if (media.kind !== 'video' || media.loops) return [];
     const names = Array.from({ length: THUMBNAILS }, (_, i) => `${i}.jpg`);
     const files = await this.previewFiles(media, names);
     await fs.ensureDir(path.dirname(files[0]));
@@ -343,14 +491,19 @@ export class VideoEditorService extends Service {
       if (!/\.mp4$/i.test(args.output)) throw new Error('The output has to be an .mp4 file');
       if (await fs.pathExists(args.output)) throw new Error('The output exists already');
       const clips: IClip[] = [];
-      for (const { file, effectNames = [], ...wanted } of args.clips) {
-        const media = await readMedia(file);
+      for (const { file, effectNames = [], cleanSound, sound, ...wanted } of args.clips) {
+        const media = await this.readFile(file);
         if (media.kind === 'audio') throw new Error(`${file} has no picture`);
         const effects = effectNames.map(name => makeEffect(uuid(), name));
-        clips.push({ ...makeClip(uuid(), media), ...pick(wanted, AGENT_CHANGES), effects });
+        const clip = { ...makeClip(uuid(), media), ...pick(wanted, AGENT_CHANGES), effects };
+        const tune: Partial<ITune> = TUNES[sound ?? (cleanSound ? 'voice' : undefined)];
+        if (clip.fit === 'camera') {
+          clip.cameras = await findCameras(media, clip.start, clip.end, () => this.report(0));
+        }
+        clips.push({ ...clip, tune: tidyTune(tune) });
       }
       const name = path.parse(args.output).name;
-      let project: IProject = { ...emptyProject(uuid(), name), clips };
+      let project = completeProject({ ...emptyProject(uuid(), name), clips });
       if (args.shape) project = { ...project, shape: args.shape };
       // Keeps the numbers inside what is possible
       clips.forEach(({ id }) => (project = changeClip(project, id, {})));
@@ -359,6 +512,16 @@ export class VideoEditorService extends Service {
           if (!clip.media.audioTracks) continue;
           project = cutOut(project, clip.id, await this.listSilences(clip), uuid);
         }
+      }
+      if (args.credits) {
+        const credits = makeCredits(uuid(), {
+          text: args.credits,
+          isRolling: true,
+          color: '#ffffff',
+          accent: '#2ff59f',
+          background: '#000000',
+        });
+        project = { ...project, clips: [...project.clips, credits] };
       }
       if (args.title) {
         const text = { ...makeText(uuid(), args.title), end: Math.min(4, projectSeconds(project)) };
@@ -383,7 +546,8 @@ export class VideoEditorService extends Service {
       );
       await this.saveProject(project);
       const said = project.clips.flatMap(clip => clip.captions.map(({ text }) => text)).join(' ');
-      return { file, captions: said };
+      const cameras = project.clips.map(clip => clip.cameras.length);
+      return { file, cameras, captions: said };
     });
   }
 
@@ -455,11 +619,28 @@ export class VideoEditorService extends Service {
           detail: $t('Video %{number} of %{total}', { number: i + 1, total: moments.length }),
         });
         const report = (part: number) => this.report((i + part) / moments.length);
-        const { fit, camera } = settings;
-        const clip = { ...makeClip(uuid(), media), start, end, fit, camera };
+        const { fit, cameraSize = 0, camerasBelow = false } = settings;
+        const clip: IClip = {
+          ...makeClip(uuid(), media),
+          start,
+          end,
+          fit,
+          cameraSize,
+          camerasBelow,
+        };
+        if (fit === 'camera') {
+          clip.cameras =
+            settings.cameras === 'auto'
+              ? await findCameras(media, start, end, part => report(part * 0.1))
+              : settings.cameras;
+          // Nobody is on camera now, so all of the picture is shown
+          if (!clip.cameras.length) clip.fit = 'blur';
+        }
         let project: IProject = { ...emptyProject(uuid(), title), shape: '9:16', clips: [clip] };
         if (settings.captions && media.audioTracks) {
-          const words = await this.listen(clip, settings.captions, part => report(part * 0.4));
+          const words = await this.listen(clip, settings.captions, part =>
+            report(0.1 + part * 0.3),
+          );
           project = changeClip(project, clip.id, { captions: words });
         }
         const output = {
@@ -551,15 +732,16 @@ export class VideoEditorService extends Service {
     await fs.ensureDir(work);
     await fs.ensureDir(path.dirname(file));
     try {
-      const texts = await this.drawTexts(project, width, height, work);
       const drawn = await this.drawCaptions(project, width, height, work);
+      const drawnProject = await this.drawParts(project, width, height, work);
+      const texts = await this.drawTexts(drawnProject, width, height, work);
       const encoder = await this.getEncoder(width, height, fps);
       const size = { width, height, fps };
-      const prepared = await this.prepare(project, size, work, part => report(part * 0.5));
-      const start = prepared.baked.size ? 0.5 : 0;
+      const prepared = await this.prepare(drawnProject, size, work, part => report(part * 0.5));
+      const start = prepared.baked.size || prepared.parts.size ? 0.5 : 0;
       const attempt = async (hardwareDecoding: boolean, chosen: string[]) => {
         const output = { width, height, fps, hardwareDecoding, encoder: chosen, file: unfinished };
-        const { graph, args } = render(project, output, texts, drawn, prepared);
+        const { graph, args } = render(drawnProject, output, texts, drawn, prepared);
         const graphFile = path.join(work, 'filters.txt');
         await fs.writeFile(graphFile, graph);
         await this.encode(args(graphFile), seconds, part => report(start + part * (1 - start)));
@@ -583,7 +765,65 @@ export class VideoEditorService extends Service {
     }
   }
 
-  /** What ffmpeg can not do by itself: effects, movement and wipes */
+  /** End titles become a picture, and texts that move become layers */
+  private async drawParts(project: IProject, width: number, height: number, directory: string) {
+    const clips: IClip[] = [];
+    for (const clip of project.clips) {
+      if (!clip.credits) {
+        clips.push(clip);
+        continue;
+      }
+      const full = creditsHeight(clip.credits, width, height);
+      // A canvas can not be higher than this
+      const scale = Math.min(1, 16000 / full);
+      const [w, h] = [width, height].map(side => Math.round((side * scale) / 2) * 2);
+      const { canvas, context } = createCanvas(w, creditsHeight(clip.credits, w, h));
+      drawCredits(context, clip.credits, w, h);
+      const file = path.join(directory, `credits${clips.length}.png`);
+      const box = { x: 0, y: 0, width: canvas.width, height: canvas.height };
+      await savePart(canvas, box, file);
+      clips.push({ ...clip, media: { ...clip.media, width, height, path: file } });
+    }
+
+    const isStill = (text: IText) => !isMoving(text.animation);
+    const layers: ILayer[] = [];
+    for (const text of project.texts) {
+      if (isStill(text) || !text.text.trim()) continue;
+      const { canvas, context } = createCanvas(width, height);
+      const box = fitBox(drawText(context, text, width, height), width, height);
+      const file = path.join(directory, `moving${layers.length}.png`);
+      await savePart(canvas, box, file);
+      const size = { width: box.width, height: box.height };
+      const media: IMedia = {
+        ...size,
+        path: file,
+        kind: 'image',
+        duration: 0,
+        fps: 0,
+        audioTracks: 0,
+        codec: 'png',
+      };
+      const place = {
+        time: 0,
+        x: (box.x + box.width / 2) / width,
+        y: (box.y + box.height / 2) / height,
+        scale: 1,
+        rotation: 0,
+        opacity: 1,
+      };
+      layers.push({
+        ...makeLayer(text.id, media, text.start),
+        end: text.end - text.start,
+        animation: text.animation,
+        keys: [place],
+        box: size,
+      });
+    }
+    const all = { ...project, clips, layers: [...project.layers, ...layers] };
+    return { ...all, texts: project.texts.filter(isStill) };
+  }
+
+  /** What ffmpeg can not do by itself: effects, movement, jumps and wipes */
   private async prepare(
     project: IProject,
     size: { width: number; height: number; fps: number },
@@ -607,27 +847,35 @@ export class VideoEditorService extends Service {
 
     const seconds = projectSeconds(project);
     const layers = project.layers.map(layer => visiblePart(layer, seconds)).filter(Boolean);
-    const all: { item: IPlaced; blend?: ILayer['blend'] }[] = [
-      ...placed.filter(({ clip }) => needsBaking(clip)).map(item => ({ item })),
-      ...layers.map(layer => ({ item: placeLayer(layer), blend: layer.blend })),
-    ];
+    const all: { item: IPlaced; blend?: ILayer['blend']; at?: number }[] = placed.flatMap(item => {
+      const jumps = jumpParts(item, size.fps);
+      if (needsBaking(item.clip) || (jumps.length && isWholeNeeded(item))) return [{ item }];
+      return jumps.map(({ part, at }) => ({ at, item: part }));
+    });
+    all.push(...layers.map(layer => ({ item: placeLayer(layer), blend: layer.blend })));
     const total = all.reduce((sum, { item }) => sum + clipSeconds(item.clip), 0);
     const baked = new Map<string, string>();
-    for (const [i, { item, blend }] of all.entries()) {
+    const parts: IPrepared['parts'] = new Map();
+    for (const [i, { item, blend, at }] of all.entries()) {
       const length = clipSeconds(item.clip);
       const before = all.slice(0, i).reduce((sum, other) => sum + clipSeconds(other.item.clip), 0);
-      const file = path.join(directory, `baked${baked.size}.mkv`);
+      const file = path.join(directory, `baked${i}.mkv`);
       const output: IOutput = { ...size, file, encoder: [], hardwareDecoding: false };
       const progress = (part: number) => report((before + part * length) / total);
       await bake(item, output, blend, () => this.isCancelled, progress);
-      baked.set(item.clip.id, file);
+      const { id } = item.clip;
+      if (at === undefined) baked.set(id, file);
+      else parts.set(id, [...(parts.get(id) ?? []), { file, at }]);
     }
-    return { baked, masks };
+    return { baked, masks, parts };
   }
 
   private async encode(args: string[], seconds: number, report: (part: number) => void) {
     if (this.isCancelled) throw new Error('Cancelled');
-    const child = execa(FFMPEG_EXE, args, { buffer: false });
+    const child = execa(FFMPEG_EXE, args, {
+      buffer: false,
+      cwd: getSharedResource('video-editor'),
+    });
     this.child = child;
     lowPriority(child.pid);
     let problem = '';

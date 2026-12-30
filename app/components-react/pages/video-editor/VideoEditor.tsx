@@ -15,20 +15,24 @@ import {
 import {
   CaptionsDialog,
   chooseFiles,
+  CreditsDialog,
   ExportDialog,
   ProjectsDialog,
   VerticalDialog,
 } from './Dialogs';
+import MediaPanel, { readDragged } from './Media';
 import { Player } from './player';
 import Properties from './Properties';
 import Timeline, { timeText } from './Timeline';
 import { EditorContext, useEditor, useNewEditor } from './useEditor';
 import styles from './VideoEditor.m.less';
 
+const MEDIA = 'VortexdqStudioMediaPanel';
+
 /** Shortest side of the preview. The finished video is made from the real files. */
 const PREVIEW_SIZE = 540;
 
-type TDialog = '' | 'export' | 'captions' | 'vertical' | 'projects';
+type TDialog = '' | 'credits' | 'export' | 'captions' | 'vertical' | 'projects';
 
 /** Cuts recordings, in a tab of its own */
 export default function VideoEditorPage(p: { params?: { file?: string; key?: string } }) {
@@ -62,12 +66,14 @@ function VideoEditor(p: { onReady: () => void }) {
   const [scale, setScale] = useState(20);
   const [dialog, setDialog] = useState<TDialog>('');
   const [hasPlayer, setHasPlayer] = useState(false);
+  const [hasMedia, setHasMedia] = useState(() => localStorage.getItem(MEDIA) !== 'closed');
+  const [isWide, setIsWide] = useState(false);
   const seconds = projectSeconds(project);
 
   useEffect(() => {
     if (!canvas.current) return;
-    const { getAudioTracks, getPlayable } = VideoEditorService.actions.return;
-    const player = new Player(canvas.current, { getAudioTracks, getPlayable });
+    const { getAudioTracks, getPlayable, getTuned } = VideoEditorService.actions.return;
+    const player = new Player(canvas.current, { getAudioTracks, getPlayable, getTuned });
     player.onPlaying = value => editor.setPlaying(value);
     player.onProblem = text => editor.setProblem(text);
     editor.player = player;
@@ -170,6 +176,11 @@ function VideoEditor(p: { onReady: () => void }) {
         // The page around it would add the files to the scene
         e.preventDefault();
         e.stopPropagation();
+        const item = readDragged(e);
+        if (item) {
+          editor.place(item).catch((error: unknown) => message.error((error as Error).message));
+          return;
+        }
         const files = Array.from(e.dataTransfer.files);
         addFiles(files.map(file => getPath(file)).filter(Boolean));
       }}
@@ -178,9 +189,25 @@ function VideoEditor(p: { onReady: () => void }) {
         <Button type="primary" onClick={add} data-name="editor-add">
           {$t('Add files')}
         </Button>
+        <Button
+          onClick={() => {
+            localStorage.setItem(MEDIA, hasMedia ? 'closed' : 'open');
+            setHasMedia(!hasMedia);
+          }}
+          data-name="editor-open-media"
+        >
+          {hasMedia ? $t('Close media') : $t('Media, memes and sounds')}
+        </Button>
         <Button onClick={() => editor.addText()}>{$t('Text')}</Button>
         <Button disabled={!seconds} onClick={addOverlay} data-name="editor-overlay">
           {$t('Picture on top')}
+        </Button>
+        <Button
+          disabled={!seconds}
+          onClick={() => setDialog('credits')}
+          data-name="editor-end-titles"
+        >
+          {$t('End titles')}
         </Button>
         <Button disabled={!clips.length} onClick={() => setDialog('captions')}>
           {$t('Captions')}
@@ -204,6 +231,7 @@ function VideoEditor(p: { onReady: () => void }) {
       <TaskBar />
 
       <div className={styles.middle}>
+        {hasMedia && <MediaPanel isWide={isWide} onWide={setIsWide} />}
         <div className={styles.preview}>
           <canvas ref={canvas} onPointerDown={moveLayer} />
           {!project.clips.length && (
@@ -267,6 +295,7 @@ function VideoEditor(p: { onReady: () => void }) {
 
       {dialog === 'export' && <ExportDialog onClose={() => setDialog('')} />}
       {dialog === 'captions' && <CaptionsDialog clips={clips} onClose={() => setDialog('')} />}
+      {dialog === 'credits' && <CreditsDialog onClose={() => setDialog('')} />}
       {dialog === 'projects' && <ProjectsDialog onClose={() => setDialog('')} />}
       {dialog === 'vertical' && (
         <VerticalDialog

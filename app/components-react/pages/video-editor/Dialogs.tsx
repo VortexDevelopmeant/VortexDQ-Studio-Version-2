@@ -7,8 +7,12 @@ import React, { useEffect, useState } from 'react';
 import { $t } from 'services/i18n';
 import { LANGUAGES, SPOKEN_ONLY } from 'services/speech/languages';
 import type { ICaptionSettings, IProjectInfo } from 'services/video-editor';
-import { changeClip, IArea, IClip, IMedia, outputSize, TFit } from 'services/video-editor/project';
-import { AreaPicker, fits, Row } from './Properties';
+import { MAX_CAMERAS } from 'services/video-editor/picture';
+import { ICredits } from 'services/video-editor/credits';
+import { changeClip, IClip, IMedia, outputSize, TFit } from 'services/video-editor/project';
+import { CameraSettings } from './Cameras';
+import { CreditsFields } from './Media';
+import { fits, Row } from './Properties';
 import { useEditor } from './useEditor';
 
 const CAPTIONS = 'VortexdqStudioCaptionSettings';
@@ -23,7 +27,7 @@ const VIDEOS = () => ({
 });
 
 export async function chooseFiles() {
-  const pictures = ['png', 'jpg', 'jpeg', 'webp'];
+  const pictures = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'apng'];
   const sounds = ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac', 'opus'];
   const all = [...VIDEOS().extensions, ...pictures, ...sounds];
   const { filePaths } = await remote.dialog.showOpenDialog(remote.getCurrentWindow(), {
@@ -222,7 +226,12 @@ export function VerticalDialog(p: IDialog & { file: string }) {
   const [count, setCount] = useState(3);
   const [seconds, setSeconds] = useState(30);
   const [fit, setFit] = useState<TFit>('blur');
-  const [camera, setCamera] = useState<IArea>({ x: 0, y: 0, width: 0.25, height: 0.25 });
+  const [isAutomatic, setIsAutomatic] = useState(true);
+  const [places, setPlaces] = useState<Pick<IClip, 'cameras' | 'cameraSize' | 'camerasBelow'>>({
+    cameras: [],
+    cameraSize: 0,
+    camerasBelow: false,
+  });
   const [hasCaptions, setHasCaptions] = useState(true);
   const [settings, setSettings] = useState(readCaptionSettings);
 
@@ -253,7 +262,8 @@ export function VerticalDialog(p: IDialog & { file: string }) {
         count,
         seconds,
         fit,
-        camera,
+        ...places,
+        cameras: isAutomatic ? 'auto' : places.cameras,
         captions: hasCaptions ? settings : null,
       });
       if (made.length) showDone(made[0]);
@@ -267,7 +277,9 @@ export function VerticalDialog(p: IDialog & { file: string }) {
       visible
       title={$t('Make vertical clips')}
       okText={$t('Start')}
-      okButtonProps={{ disabled: !media }}
+      okButtonProps={{
+        disabled: !media || (fit === 'camera' && !isAutomatic && !places.cameras.length),
+      }}
       cancelText={$t('Cancel')}
       onOk={start}
       onCancel={p.onClose}
@@ -301,7 +313,28 @@ export function VerticalDialog(p: IDialog & { file: string }) {
         <Select value={fit} options={fits()} onChange={(value: TFit) => setFit(value)} />
       </Row>
       {fit === 'camera' && media && (
-        <AreaPicker media={media} value={camera} onChange={setCamera} />
+        <>
+          <Row label={$t('Find the cameras automatically')}>
+            <Switch
+              checked={isAutomatic}
+              onChange={setIsAutomatic}
+              data-name="editor-auto-cameras"
+            />
+          </Row>
+          {isAutomatic ? (
+            <p>
+              {$t(
+                'Studio looks for everybody who is on camera in each clip, up to %{max} people, and puts them above the game.',
+                { max: MAX_CAMERAS },
+              )}
+            </p>
+          ) : (
+            <CameraSettings
+              clip={{ media, ...places }}
+              onChange={patch => setPlaces(old => ({ ...old, ...patch }))}
+            />
+          )}
+        </>
       )}
       <Row label={$t('Write captions')}>
         <Switch checked={hasCaptions} onChange={setHasCaptions} />
@@ -370,6 +403,60 @@ export function ProjectsDialog(p: IDialog) {
           </List.Item>
         )}
       />
+    </Modal>
+  );
+}
+
+const CREDITS: ICredits = {
+  text: '',
+  isRolling: true,
+  color: '#ffffff',
+  accent: '#2ff59f',
+  background: '#000000',
+};
+
+export function CreditsDialog(p: IDialog) {
+  const editor = useEditor();
+  const [credits, setCredits] = useState<ICredits>({
+    ...CREDITS,
+    text: [
+      `# ${editor.project.name}`,
+      '',
+      `${$t('Edited by')}: `,
+      `${$t('With')}: `,
+      '',
+      `# ${$t('Thanks for watching')}`,
+    ].join('\n'),
+  });
+
+  // Free pictures and sounds often want to be named
+  useEffect(() => {
+    const { clips, layers, sounds } = editor.project;
+    const files = [...clips, ...layers, ...sounds].map(({ media }) => media.path);
+    Services.MediaLibraryService.actions.return
+      .getCredits(files)
+      .then(found => {
+        if (!found.length) return;
+        const added = ['', `# ${$t('Pictures and sounds')}`, ...found].join('\n');
+        setCredits(old => ({ ...old, text: `${old.text}\n${added}` }));
+      })
+      .catch(() => {});
+  }, []);
+
+  return (
+    <Modal
+      visible
+      title={$t('End titles')}
+      okText={$t('Add')}
+      okButtonProps={{ disabled: !credits.text.trim() }}
+      cancelText={$t('Cancel')}
+      onOk={() => {
+        editor.addCredits(credits);
+        p.onClose();
+      }}
+      onCancel={p.onClose}
+    >
+      <CreditsFields value={credits} onChange={setCredits} />
     </Modal>
   );
 }

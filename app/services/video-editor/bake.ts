@@ -2,8 +2,8 @@ import execa from 'execa';
 import { FFMPEG_EXE } from 'services/highlighter/constants';
 import { lowPriority } from './files';
 import { Graphics } from './gl';
-import { drawing, layerSize } from './picture';
-import { ILayer, IPlaced } from './project';
+import { drawing, jumpTimes, layerSize } from './picture';
+import { ILayer, IPlaced, toFile } from './project';
 import { bakedArgs, frameCount, IOutput, unbakedArgs } from './render';
 
 /** Draws a clip or layer and writes it to `output.file` */
@@ -16,7 +16,7 @@ export async function bake(
 ) {
   const { width, height, fps } = output;
   const { clip } = item;
-  const size = blend ? layerSize(clip, width, height) : { width, height };
+  const size = item.box ?? (blend ? layerSize(clip, width, height) : { width, height });
   const reader = execa(FFMPEG_EXE, unbakedArgs(clip, { ...output, ...size }), {
     buffer: false,
     encoding: null,
@@ -83,3 +83,29 @@ export function visiblePart(layer: ILayer, seconds: number): ILayer | null {
   const end = Math.min(layer.end, layer.start + seconds - layer.at);
   return end - layer.start > 0.02 ? { ...layer, end } : null;
 }
+
+/**
+ * Only the parts of a clip that are in a jump to another one, which are short. `at` is seconds in the
+ * clip, on a whole picture.
+ */
+export function jumpParts(item: IPlaced, fps: number): { part: IPlaced; at: number }[] {
+  const { clip, from, to } = item;
+  return jumpTimes(item).map(time => {
+    const first = Math.max(0, Math.floor((time.from - from) * fps) - 1);
+    const last = Math.min(Math.ceil((to - from) * fps), Math.ceil((time.to - from) * fps) + 1);
+    const [start, end] = [first, last].map(frame => from + frame / fps);
+    return {
+      at: first / fps,
+      part: {
+        ...item,
+        from: start,
+        to: end,
+        clip: { ...clip, start: toFile(item, start), end: toFile(item, end) },
+      },
+    };
+  });
+}
+
+/** Whether something in the clip needs to know how long all of it is */
+export const isWholeNeeded = ({ clip }: IPlaced) =>
+  clip.motion !== 'none' || clip.stabilize || !!clip.credits;
