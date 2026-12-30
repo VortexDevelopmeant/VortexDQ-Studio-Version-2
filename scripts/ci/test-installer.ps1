@@ -147,7 +147,15 @@ function Test-Videos {
   # There is no microphone here, so this ends with a clear problem instead of subtitles
   Write-Host "Subtitles: $((Use-Tool 'set_subtitles' @{ on = $true; shown = 'nb' } 120).text)"
   Use-Tool 'set_subtitles' @{ on = $false } | Out-Null
+  # Windows needs a moment to close a program that has a lot of memory
+  Get-Process -Name 'whisper-server' -ErrorAction Ignore | Wait-Process -Timeout 15 -ErrorAction Ignore
   if (Get-Process -Name 'whisper-server' -ErrorAction Ignore) { throw 'Speech recognition is still running' }
+
+  # Turned off again while it is still starting, it must not stay behind either
+  Invoke-Agent 'tools/call' @{ name = 'set_subtitles'; arguments = @{ on = $true; shown = 'nb'; wait = $false } } | Out-Null
+  Use-Tool 'set_subtitles' @{ on = $false } | Out-Null
+  Start-Sleep -Seconds 5
+  if (Get-Process -Name 'whisper-server' -ErrorAction Ignore) { throw 'Speech recognition started after it was turned off' }
   Write-Host 'Video test passed'
 }
 

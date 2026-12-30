@@ -122,7 +122,7 @@ export class SubtitlesService extends Service {
         // A download reports often
         if (run === this.run && progress - this.state.progress >= 0.01) this.setState({ progress });
       };
-      await this.speechService.prepare(quality, onProgress);
+      await this.speechService.prepare('subtitles', quality, onProgress);
       if (run !== this.run) return;
       this.setState({ progress: 0 });
       await this.speechService.prepareTranslation(shown, onProgress);
@@ -133,6 +133,7 @@ export class SubtitlesService extends Service {
       if (run !== this.run) return;
       console.warn('[Subtitles] Could not start', e);
       this.close();
+      this.speechService.stop('subtitles');
       this.setState({ status: 'failed', problem: (e as Error).message });
     }
   }
@@ -140,7 +141,7 @@ export class SubtitlesService extends Service {
   turnOff() {
     this.run += 1;
     this.close();
-    this.speechService.stop();
+    this.speechService.stop('subtitles');
     this.setState({ status: 'off', text: '', problem: '' });
     this.save();
     this.show('', '');
@@ -183,6 +184,7 @@ export class SubtitlesService extends Service {
     microphone.getAudioTracks()[0].onended = () => {
       if (run !== this.run) return;
       this.close();
+      this.speechService.stop('subtitles');
       this.setState({ status: 'failed', problem: $t('The microphone was unplugged.') });
     };
   }
