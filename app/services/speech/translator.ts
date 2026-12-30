@@ -92,7 +92,12 @@ export class Translator {
       Object.fromEntries(
         Object.entries(names).map(([type, name]) => [type, path.join(directory, name)]),
       );
-    if (await fs.pathExists(list)) return at(await fs.readJson(list));
+    if (await fs.pathExists(list)) {
+      const files = at(await fs.readJson(list).catch(() => ({})));
+      const found = await Promise.all(Object.values(files).map(file => fs.pathExists(file)));
+      // Otherwise something was deleted, and is downloaded again
+      if (found.length && found.every(Boolean)) return files;
+    }
 
     const { data } = await getJson<{ data: IModelRecord[] }>(RECORDS);
     const records = newestModel(data, this.language);

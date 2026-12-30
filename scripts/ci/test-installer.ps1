@@ -1,7 +1,7 @@
 # Installs an earlier VortexDQ Studio, installs the new one over it the way an update does, and
 # checks that the new one starts and keeps running, and removes the old 1.0 app if that was there.
 param(
-  [Parameter(Mandatory)] [ValidateSet('1.0.5.6', '1.22.8.0', '1.22.9.0')] [string] $From,
+  [Parameter(Mandatory)] [ValidateSet('1.0.5.6', '1.22.8.0', '1.22.9.0', '1.23.1.0')] [string] $From,
   [Parameter(Mandatory)] [string] $Installer,
   [Parameter(Mandatory)] [string] $OutputDirectory
 )
@@ -15,6 +15,7 @@ $oldHash = @{
   '1.0.5.6'  = '34735aacccbf7fd8f56931d636ea729a6d57c0d60ceb3a54ac79125ec140d733'
   '1.22.8.0' = '6fb3c8ff15658a0bd4c4c7d00b8a10f14b0999b3001975dc0dd762d939dd7a45'
   '1.22.9.0' = 'c620d4475730e87c20fac90c2d9db1cea4bd5fabfe6f8d1c72d664580d23da40'
+  '1.23.1.0' = '7f2e4d00ced033eeb9901bf323e1475f06f146fecc4ac3b84599a6e561ef7fc4'
 }[$From]
 $isOldApp = $From -eq '1.0.5.6' # a different program with the same name
 $oldApp = "$env:LOCALAPPDATA\Programs\VortexDQ Studio\VortexDQStudio.exe"

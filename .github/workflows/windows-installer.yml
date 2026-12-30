@@ -104,7 +104,7 @@ jobs:
       fail-fast: false
       matrix:
         # The old app that this one replaces, and the earlier releases of this one.
-        from: ['1.0.5.6', '1.22.8.0', '1.22.9.0']
+        from: ['1.0.5.6', '1.22.8.0', '1.22.9.0', '1.23.1.0']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8

@@ -269,7 +269,7 @@ function ClipProperties(p: { clip: IClip; isFirst: boolean; onCaptions: () => vo
           }
         />
       )}
-      {editor.project.clips.length > 1 && (
+      {editor.project.clips.length > 1 && clip.speed === 1 && (
         <Button onClick={() => editor.change(project => liftClip(project, clip.id))}>
           {$t('Put on top of the video')}
         </Button>

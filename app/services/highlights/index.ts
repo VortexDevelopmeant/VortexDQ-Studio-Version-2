@@ -130,7 +130,10 @@ export class HighlightsService extends Service {
       if (saved) {
         this.setState({
           ...saved.settings,
-          highlights: (saved.highlights ?? []).filter(item => fs.existsSync(item.path)),
+          // On a drive that is not plugged in now, they are only away for a while
+          highlights: (saved.highlights ?? []).filter(
+            item => fs.existsSync(item.path) || !fs.existsSync(path.parse(item.path).root),
+          ),
         });
       }
     } catch (e: unknown) {
@@ -141,7 +144,9 @@ export class HighlightsService extends Service {
       if (this.onFile) this.onFile(file);
       else this.add(file, 'manual');
     });
-    this.streamAlertsService.chatMessage.subscribe(() => this.chat.push(Date.now()));
+    this.streamAlertsService.chatMessage.subscribe(() => {
+      if (this.state.watching) this.chat.push(Date.now());
+    });
     this.streamAlertsService.bigEvent.subscribe(() => (this.event = true));
   }
 
@@ -173,6 +178,7 @@ export class HighlightsService extends Service {
       this.scenesService.makeSceneActive(scene.id);
       this.returnTimer = window.setTimeout(() => this.goBack(scene.id, back), (seconds + 1) * 1000);
     } catch (e: unknown) {
+      this.setState({ showing: false });
       this.fail(e);
     }
   }

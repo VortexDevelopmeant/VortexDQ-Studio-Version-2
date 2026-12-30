@@ -33,7 +33,7 @@ export async function readMedia(file: string): Promise<IMedia> {
   const video = read.streams.find(
     stream => stream.codec_type === 'video' && !stream.disposition?.attached_pic,
   );
-  const duration = Number(read.format.duration) || 0;
+  let duration = Number(read.format.duration) || 0;
   if (!video) {
     if (!audioTracks) throw new Error($t('%{name} has no picture and no sound.', { name }));
     return {
@@ -49,6 +49,7 @@ export async function readMedia(file: string): Promise<IMedia> {
   }
 
   const codec = video.codec_name;
+  if (!duration && !IMAGES.includes(codec)) duration = await measure(file);
   if (codec === 'hevc') {
     await run(['-c:v', 'hevc_cuvid', '-i', file, '-frames:v', '1', '-f', 'null', '-']).catch(() => {
       throw new Error(
@@ -72,6 +73,32 @@ export async function readMedia(file: string): Promise<IMedia> {
     height: turned ? video.width : video.height,
     fps: isImage || !per ? 0 : frames / per,
   };
+}
+
+/** Recordings that were cut off, for example by a crash, do not say how long they are */
+async function measure(file: string) {
+  const args = [
+    '-i',
+    file,
+    '-map',
+    '0:v:0',
+    '-c',
+    'copy',
+    '-progress',
+    'pipe:1',
+    '-f',
+    'null',
+    '-',
+  ];
+  const { stdout } = await run(args);
+  const times = stdout.match(/out_time_us=\d+/g) ?? [];
+  const seconds = Number(times[times.length - 1]?.slice(12)) / 1e6;
+  if (!seconds) {
+    throw new Error(
+      $t('%{name} can not be opened. It may be damaged.', { name: path.basename(file) }),
+    );
+  }
+  return seconds;
 }
 
 const quietly = ['-v', 'error', '-y', '-nostdin'];
